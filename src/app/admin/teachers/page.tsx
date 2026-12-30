@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
 import { BookOpen, Plus, Trash2 } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
@@ -16,33 +17,28 @@ interface TeacherRecord {
   assignments: { id: string; subject: string; classGroup: string }[];
 }
 
-const INITIAL_TEACHERS: TeacherRecord[] = [
-  {
-    id: "t1",
-    employeeNumber: "G-202601",
-    fullName: "Drs. H. Ahmad Fauzi",
-    email: "guru@sekolah",
-    assignments: [
-      { id: "a1", subject: "Matematika", classGroup: "Paket C - IPA 1" },
-      { id: "a2", subject: "Matematika", classGroup: "Paket C - IPS 1" },
-    ],
-  },
-  {
-    id: "t2",
-    employeeNumber: "G-202602",
-    fullName: "Siti Aminah, M.Pd.",
-    email: "siti.aminah@sekolah.id",
-    assignments: [
-      { id: "a3", subject: "Bahasa Indonesia", classGroup: "Paket B - Kelas 9" },
-    ],
-  },
-];
-
 export default function AdminTeachersPage() {
-  const [teachers, setTeachers] = useState<TeacherRecord[]>(INITIAL_TEACHERS);
+  const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null);
   const [newSubject, setNewSubject] = useState("Matematika");
-  const [newClassGroup, setNewClassGroup] = useState("Paket C - IPS 1");
+  const [newClassGroup, setNewClassGroup] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminMasterData<{
+      teachers: TeacherRecord[];
+      subjectNames: string[];
+      classNames: string[];
+    }>("teachers").then((data) => {
+      if (!active || !data) return;
+      setTeachers(data.teachers);
+      if (data.subjectNames.length > 0) setNewSubject(data.subjectNames[0]);
+      if (data.classNames.length > 0) setNewClassGroup(data.classNames[0]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAddAssignment = (e: React.FormEvent) => {
     e.preventDefault();

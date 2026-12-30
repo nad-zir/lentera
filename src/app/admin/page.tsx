@@ -1,28 +1,49 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
 import { Users, Shield, BookOpen, Folder, ClipboardList, ArrowRight, TrendingUp, Activity } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin"];
 
+interface OverviewResponse {
+  stats: {
+    students: number;
+    teachers: number;
+    classes: number;
+    subjects: number;
+  };
+  activities: { id: string; title: string; time: string; type: string }[];
+}
+
 export default function AdminDashboard() {
+  const [overview, setOverview] = useState<OverviewResponse>({
+    stats: { students: 0, teachers: 0, classes: 0, subjects: 0 },
+    activities: [],
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminMasterData<OverviewResponse>("overview").then((data) => {
+      if (active && data) setOverview(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const stats = [
-    { label: "Total Siswa", value: "487", icon: Users, trend: "+12.5%", color: "bg-emerald-50 text-emerald-600" },
-    { label: "Total Guru", value: "34", icon: Shield, trend: "+8.2%", color: "bg-blue-50 text-blue-600" },
-    { label: "Total Kelas", value: "15", icon: Folder, trend: "+5.1%", color: "bg-amber-50 text-amber-600" },
-    { label: "Total Mapel", value: "12", icon: ClipboardList, trend: "+3.8%", color: "bg-purple-50 text-purple-600" },
+    { label: "Total Siswa", value: String(overview.stats.students), icon: Users, trend: "Aktif", color: "bg-emerald-50 text-emerald-600" },
+    { label: "Total Guru", value: String(overview.stats.teachers), icon: Shield, trend: "Aktif", color: "bg-blue-50 text-blue-600" },
+    { label: "Total Kelas", value: String(overview.stats.classes), icon: Folder, trend: "Rombel", color: "bg-amber-50 text-amber-600" },
+    { label: "Total Mapel", value: String(overview.stats.subjects), icon: ClipboardList, trend: "Mapel", color: "bg-purple-50 text-purple-600" },
   ];
 
-  const activities = [
-    { id: 1, title: "Siswa baru terverifikasi", time: "2 menit lalu", type: "Siswa" },
-    { id: 2, title: "Mata pelajaran ditambahkan", time: "15 menit lalu", type: "Mapel" },
-    { id: 3, title: "Jadwal pertemuan dijadwalkan", time: "30 menit lalu", type: "Jadwal" },
-    { id: 4, title: "Nilai raport diterbitkan", time: "1 jam lalu", type: "Nilai" },
-    { id: 5, title: "Backup database berhasil", time: "2 jam lalu", type: "Sistem" },
-  ];
+  const activities = overview.activities;
 
   return (
     <RoleGuard allowedRoles={ADMIN_ROLES}>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
 import { Users, ArrowRightLeft, Search } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
@@ -17,38 +18,25 @@ interface StudentRecord {
   history: string[];
 }
 
-const INITIAL_STUDENTS: StudentRecord[] = [
-  {
-    id: "s1",
-    studentNumber: "2026001",
-    fullName: "Budi Santoso",
-    classGroup: "Paket C - IPS 1",
-    isActive: true,
-    history: ["Terdaftar di Paket C - IPS 1 (2026-01-05)"],
-  },
-  {
-    id: "s2",
-    studentNumber: "2026002",
-    fullName: "Ani Wulandari",
-    classGroup: "Paket C - IPA 1",
-    isActive: true,
-    history: ["Terdaftar di Paket C - IPA 1 (2026-01-05)"],
-  },
-  {
-    id: "s3",
-    studentNumber: "2026003",
-    fullName: "Rama Wijaya",
-    classGroup: "Paket B - Kelas 9",
-    isActive: false,
-    history: ["Terdaftar di Paket B - Kelas 9 (2025-07-14)"],
-  },
-];
-
 export default function AdminStudentsPage() {
-  const [students, setStudents] = useState<StudentRecord[]>(INITIAL_STUDENTS);
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [classNames, setClassNames] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [movingStudent, setMovingStudent] = useState<StudentRecord | null>(null);
-  const [targetClass, setTargetClass] = useState("Paket C - IPS 1");
+  const [targetClass, setTargetClass] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminMasterData<{ students: StudentRecord[]; classNames: string[] }>("students").then((data) => {
+      if (!active || !data) return;
+      setStudents(data.students);
+      setClassNames(data.classNames);
+      if (data.classNames.length > 0) setTargetClass(data.classNames[0]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filtered = students.filter((s) => {
     const q = search.trim().toLowerCase();
@@ -196,10 +184,11 @@ export default function AdminStudentsPage() {
                       onChange={(e) => setTargetClass(e.target.value)}
                       className="w-full px-4 py-3 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
                     >
-                      <option value="Paket C - IPS 1">Paket C - IPS 1</option>
-                      <option value="Paket C - IPA 1">Paket C - IPA 1</option>
-                      <option value="Paket B - Kelas 9">Paket B - Kelas 9</option>
-                      <option value="Paket A - Tingkat 4">Paket A - Tingkat 4</option>
+                      {classNames.map((cn) => (
+                        <option key={cn} value={cn}>
+                          {cn}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="flex justify-end gap-2 pt-2">

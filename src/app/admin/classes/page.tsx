@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
 import { Folder, Plus, Trash2, Users, Pencil } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
@@ -17,12 +18,17 @@ interface ClassGroup {
 }
 
 export default function AdminClassesPage() {
-  const [classes, setClasses] = useState<ClassGroup[]>([
-    { id: "1", name: "Paket C - IPS 1", level: "Setara SMA", homeroomTeacher: "Dra. Hj. Nurul Hidayah", studentCount: 35 },
-    { id: "2", name: "Paket C - IPA 1", level: "Setara SMA", homeroomTeacher: "Ahmad Fauzi, S.Pd.", studentCount: 28 },
-    { id: "3", name: "Paket B - Kelas 9", level: "Setara SMP", homeroomTeacher: "Siti Aminah, M.Pd.", studentCount: 42 },
-    { id: "4", name: "Paket A - Tingkat 4", level: "Setara SD", homeroomTeacher: "Budi Santoso, S.Pd.", studentCount: 25 },
-  ]);
+  const [classes, setClasses] = useState<ClassGroup[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminMasterData<{ classes: ClassGroup[] }>("classes").then((data) => {
+      if (active && data?.classes) setClasses(data.classes);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
