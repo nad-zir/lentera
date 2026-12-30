@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
-import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
+import {
+  fetchAdminMasterData,
+  postAdminMasterData,
+  deleteAdminMasterData,
+} from "@/lib/supabase/admin-fetch";
 import {
   previewStudentCsvImport,
   type ImportPreviewSummary,
@@ -112,22 +116,38 @@ export default function AdminUsersPage() {
     return matchesRole && matchesSearch;
   });
 
-  const handleAddUser = (e: React.FormEvent) => {
+  const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim()) return;
-    setUsers((prev) => [
-      {
-        id: Date.now().toString(),
-        fullName: newName.trim(),
-        email: newEmail.trim().toLowerCase(),
-        role: newRole,
-        isActive: true,
-      },
-      ...prev,
-    ]);
+    setImportError(null);
+    setImportFeedback(null);
+    const res = await postAdminMasterData({
+      type: "user",
+      fullName: newName.trim(),
+      email: newEmail.trim().toLowerCase(),
+      role: newRole,
+    });
+    if (!res.ok) {
+      setImportError(res.error || "Gagal menambah akun pengguna.");
+      return;
+    }
     setNewName("");
     setNewEmail("");
     setShowAddModal(false);
+    setImportFeedback("Akun pengguna berhasil dibuat.");
+    loadUsers();
+  };
+
+  const handleDeleteUser = async (u: ManagedUser) => {
+    if (!window.confirm(`Hapus akun "${u.fullName}" (${u.email})?`)) return;
+    setImportError(null);
+    const res = await deleteAdminMasterData("user", u.id);
+    if (!res.ok) {
+      setImportError(res.error || "Gagal menghapus akun pengguna.");
+      return;
+    }
+    setImportFeedback(`Akun "${u.fullName}" berhasil dihapus.`);
+    loadUsers();
   };
 
   const toggleActive = (id: string) => {
@@ -441,7 +461,7 @@ export default function AdminUsersPage() {
                           {u.isActive ? "Aktif" : "Nonaktif"}
                         </span>
                       </td>
-                      <td className="p-4 text-right">
+                      <td className="p-4 text-right space-x-2 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => toggleActive(u.id)}
@@ -449,6 +469,16 @@ export default function AdminUsersPage() {
                         >
                           {u.isActive ? "Nonaktifkan" : "Aktifkan"}
                         </button>
+                        {u.role !== "admin" && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u)}
+                            className="inline-flex items-center px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            title="Hapus akun"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

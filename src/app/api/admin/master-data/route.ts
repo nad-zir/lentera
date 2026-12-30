@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
@@ -312,17 +313,183 @@ export async function GET(request: Request) {
   return NextResponse.json({ error: "Scope tidak dikenal." }, { status: 400 });
 }
 
-export async function DELETE(request: Request) {
+export async function POST(request: Request) {
   const auth = await requireAdminOrPrincipal(request);
   if (auth.error) return auth.error;
   if (auth.role !== "admin") {
     return NextResponse.json(
-      { error: "Hanya admin yang dapat menghapus akun non-admin." },
+      { error: "Hanya admin yang dapat menambahkan data." },
       { status: 403 }
     );
   }
 
   const admin = auth.admin;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+  }
+
+  const type = typeof body.type === "string" ? body.type : "";
+
+  if (type === "student") {
+    const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+    const studentNumber = typeof body.studentNumber === "string" ? body.studentNumber.trim() || null : null;
+    const className = typeof body.classGroup === "string" ? body.classGroup.trim() : "";
+    const gender = body.gender === "L" || body.gender === "P" ? body.gender : null;
+    const birthDate = typeof body.birthDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.birthDate) ? body.birthDate : null;
+
+    if (fullName.length < 2) {
+      return NextResponse.json({ error: "Nama siswa minimal 2 karakter." }, { status: 400 });
+    }
+
+    let classGroupId: string | null = null;
+    if (className) {
+      const { data: cg } = await admin
+        .from("class_groups")
+        .select("id")
+        .eq("name", className)
+        .limit(1)
+        .maybeSingle();
+      classGroupId = cg?.id ?? null;
+    }
+
+    const { data: inserted, error } = await admin
+      .from("student_profiles")
+      .insert({
+        profile_id: null,
+        full_name: fullName,
+        student_number: studentNumber,
+        gender,
+        birth_date: birthDate,
+        class_group_id: classGroupId,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    return NextResponse.json({ id: inserted.id }, { status: 201 });
+  }
+
+  if (type === "teacher") {
+    const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+    const employeeNumber = typeof body.employeeNumber === "string" ? body.employeeNumber.trim() || null : null;
+    const role = body.role === "principal" ? "principal" : "teacher";
+
+    if (fullName.length < 2) {
+      return NextResponse.json({ error: "Nama guru minimal 2 karakter." }, { status: 400 });
+    }
+
+    const { data: inserted, error } = await admin
+      .from("teacher_profiles")
+      .insert({
+        profile_id: null,
+        full_name: fullName,
+        employee_number: employeeNumber,
+        role,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    return NextResponse.json({ id: inserted.id }, { status: 201 });
+  }
+
+  if (type === "user") {
+    const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const role =
+      body.role === "admin" || body.role === "principal" || body.role === "teacher" || body.role === "student"
+        ? body.role
+        : "student";
+    const password =
+      typeof body.password === "string" && body.password.length >= 8
+        ? body.password
+        : crypto.randomBytes(12).toString("hex") + "Aa1!";
+
+    if (fullName.length < 2 || !email.includes("@")) {
+      return NextResponse.json({ error: "Nama lengkap dan email valid wajib diisi." }, { status: 400 });
+    }
+
+    const { data: created, error: authErr } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName, role },
+    });
+
+    if (authErr || !created.user) {
+      return NextResponse.json({ error: authErr?.message || "Gagal membuat akun." }, { status: 400 });
+    }
+
+    const userId = created.user.id;
+    const { error: profErr } = await admin.from("profiles").upsert(
+      { id: userId, full_name: fullName, email, role, is_active: true },
+      { onConflict: "id" }
+    );
+
+    if (profErr) {
+      return NextResponse.json({ error: profErr.message }, { status: 500 });
+    }
+
+    if (role === "student") {
+      await admin.from("student_profiles").insert({ profile_id: userId, full_name: fullName });
+    } else if (role === "teacher" || role === "principal") {
+      await admin.from("teacher_profiles").insert({ profile_id: userId, full_name: fullName, role });
+    }
+
+    return NextResponse.json({ id: userId }, { status: 201 });
+  }
+
+  return NextResponse.json({ error: "Tipe data tidak dikenal." }, { status: 400 });
+}
+
+export async function DELETE(request: Request) {
+  const auth = await requireAdminOrPrincipal(request);
+  if (auth.error) return auth.error;
+  if (auth.role !== "admin") {
+    return NextResponse.json(
+      { error: "Hanya admin yang dapat menghapus data." },
+      { status: 403 }
+    );
+  }
+
+  const admin = auth.admin;
+  const { searchParams } = new URL(request.url);
+  const type = searchParams.get("type");
+  const id = searchParams.get("id");
+
+  if (type === "student" && id) {
+    const { error } = await admin.from("student_profiles").delete().eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ deleted: 1 });
+  }
+
+  if (type === "teacher" && id) {
+    const { error } = await admin.from("teacher_profiles").delete().eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ deleted: 1 });
+  }
+
+  if (type === "user" && id) {
+    if (id === auth.userId) {
+      return NextResponse.json(
+        { error: "Tidak dapat menghapus akun Anda sendiri." },
+        { status: 400 }
+      );
+    }
+    const { error: delErr } = await admin.auth.admin.deleteUser(id);
+    if (delErr) {
+      const { error: profErr } = await admin.from("profiles").delete().eq("id", id);
+      if (profErr) return NextResponse.json({ error: profErr.message }, { status: 400 });
+    }
+    return NextResponse.json({ deleted: 1 });
+  }
   const { data: nonAdmins, error } = await admin
     .from("profiles")
     .select("id")

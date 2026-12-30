@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
-import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
+import {
+  fetchAdminMasterData,
+  postAdminMasterData,
+  deleteAdminMasterData,
+} from "@/lib/supabase/admin-fetch";
 import { BookOpen, Plus, Trash2 } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
@@ -22,23 +26,57 @@ export default function AdminTeachersPage() {
   const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null);
   const [newSubject, setNewSubject] = useState("Matematika");
   const [newClassGroup, setNewClassGroup] = useState("");
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newTeacherName, setNewTeacherName] = useState("");
+  const [newTeacherNip, setNewTeacherNip] = useState("");
+  const [newTeacherRole, setNewTeacherRole] = useState<"teacher" | "principal">("teacher");
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  const loadTeachers = () => {
     fetchAdminMasterData<{
       teachers: TeacherRecord[];
       subjectNames: string[];
       classNames: string[];
     }>("teachers").then((data) => {
-      if (!active || !data) return;
+      if (!data) return;
       setTeachers(data.teachers);
       if (data.subjectNames.length > 0) setNewSubject(data.subjectNames[0]);
       if (data.classNames.length > 0) setNewClassGroup(data.classNames[0]);
     });
-    return () => {
-      active = false;
-    };
+  };
+
+  useEffect(() => {
+    loadTeachers();
   }, []);
+
+  const handleAddTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError(null);
+    const res = await postAdminMasterData({
+      type: "teacher",
+      fullName: newTeacherName,
+      employeeNumber: newTeacherNip,
+      role: newTeacherRole,
+    });
+    if (!res.ok) {
+      setActionError(res.error || "Gagal menambah guru.");
+      return;
+    }
+    setNewTeacherName("");
+    setNewTeacherNip("");
+    setShowAddModal(false);
+    loadTeachers();
+  };
+
+  const handleDeleteTeacher = async (t: TeacherRecord) => {
+    if (!window.confirm(`Hapus data guru "${t.fullName}"?`)) return;
+    const res = await deleteAdminMasterData("teacher", t.id);
+    if (!res.ok) {
+      setActionError(res.error || "Gagal menghapus guru.");
+      return;
+    }
+    loadTeachers();
+  };
 
   const handleAddAssignment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,15 +114,34 @@ export default function AdminTeachersPage() {
     <RoleGuard allowedRoles={ADMIN_ROLES}>
       <Layout>
         <div className="space-y-6">
-          <div className="bg-[var(--pk-surface)] p-6 rounded-2xl shadow-sm border border-[var(--pk-border)]">
-            <h1 className="text-2xl font-display font-extrabold text-[var(--pk-text)] tracking-tight flex items-center gap-2">
-              <BookOpen className="w-6 h-6 text-[var(--pk-primary)]" />
-              Kelola Guru &amp; Penugasan Mengajar
-            </h1>
-            <p className="text-sm text-[var(--pk-muted)] mt-1">
-              Satu guru dapat ditugaskan ke beberapa mata pelajaran dan rombongan belajar.
-            </p>
+          <div className="bg-[var(--pk-surface)] p-6 rounded-2xl shadow-sm border border-[var(--pk-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-display font-extrabold text-[var(--pk-text)] tracking-tight flex items-center gap-2">
+                <BookOpen className="w-6 h-6 text-[var(--pk-primary)]" />
+                Kelola Guru &amp; Penugasan Mengajar
+              </h1>
+              <p className="text-sm text-[var(--pk-muted)] mt-1">
+                Satu guru dapat ditugaskan ke beberapa mata pelajaran dan rombongan belajar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setShowAddModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Guru
+            </button>
           </div>
+
+          {actionError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+              {actionError}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {teachers.map((t) => (
@@ -102,14 +159,24 @@ export default function AdminTeachersPage() {
                     </h2>
                     <p className="text-xs text-[var(--pk-muted)]">{t.email}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTeacherId(t.id)}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Tugaskan Mapel
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTeacherId(t.id)}
+                      className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tugaskan Mapel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTeacher(t)}
+                      className="p-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="Hapus guru"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -139,6 +206,78 @@ export default function AdminTeachersPage() {
               </div>
             ))}
           </div>
+
+          {showAddModal && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Tambah Guru"
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div className="bg-[var(--pk-surface)] border border-[var(--pk-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl">
+                <h3 className="text-lg font-bold text-[var(--pk-text)] mb-4">
+                  Tambah Data Guru
+                </h3>
+                <form onSubmit={handleAddTeacher} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                      Nama Lengkap &amp; Gelar
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newTeacherName}
+                      onChange={(e) => setNewTeacherName(e.target.value)}
+                      placeholder="Contoh: Drs. Ahmad Fauzi, M.Pd."
+                      className="w-full px-4 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                        NIP / NUPTK
+                      </label>
+                      <input
+                        type="text"
+                        value={newTeacherNip}
+                        onChange={(e) => setNewTeacherNip(e.target.value)}
+                        placeholder="Opsional"
+                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                        Peran
+                      </label>
+                      <select
+                        value={newTeacherRole}
+                        onChange={(e) => setNewTeacherRole(e.target.value as "teacher" | "principal")}
+                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
+                      >
+                        <option value="teacher">Guru</option>
+                        <option value="principal">Kepala Sekolah</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddModal(false)}
+                      className="px-4 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-muted)] cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Simpan Guru
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
 
           {selectedTeacherId && (
             <div
