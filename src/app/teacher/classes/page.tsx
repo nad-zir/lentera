@@ -9,7 +9,7 @@ import {
   loadSharedMaterials,
   type MaterialRecord,
 } from "@/lib/storage/materials-store";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
 import {
   LayoutDashboard,
   Users,
@@ -21,40 +21,16 @@ import {
 
 const TEACHER_ROLES: UserRole[] = ["teacher"];
 
-interface AssignedClassItem {
-  id: string;
-  subject: string;
-  classGroup: string;
-  level: string;
-  students: number;
-  chaptersCount: number;
-}
-
 export default function TeacherClassesPage() {
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
-  const [assignedClasses, setAssignedClasses] = useState<AssignedClassItem[]>([]);
+  const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
 
   useEffect(() => {
     setMaterials(loadSharedMaterials());
     let active = true;
-    async function load() {
-      const client = getSupabaseBrowserClient();
-      if (!client) return;
-      const { data } = await client.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      const res = await fetch("/api/portal/me", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok || !active) return;
-      const payload = (await res.json()) as {
-        teacherData?: { classes: AssignedClassItem[] };
-      };
-      if (active && payload.teacherData?.classes) {
-        setAssignedClasses(payload.teacherData.classes);
-      }
-    }
-    load();
+    fetchTeacherAssignments().then((rows) => {
+      if (active) setAssignedClasses(rows);
+    });
     return () => {
       active = false;
     };

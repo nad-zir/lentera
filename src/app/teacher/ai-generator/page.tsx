@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { AiFeatureType } from "@/lib/validation/ai";
 import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
 import { ScrollSelect } from "@/components/ui/scroll-select";
@@ -132,12 +133,19 @@ export default function TeacherAiGeneratorPage() {
     setCopiedNotice(false);
 
     try {
+      const client = getSupabaseBrowserClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch("/api/ai/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           featureType: activeTab,
           subject,
+          classGroup,
           topic,
           objectives,
           questionType,

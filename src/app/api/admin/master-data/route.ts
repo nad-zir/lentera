@@ -311,6 +311,38 @@ export async function GET(request: Request) {
     });
   }
 
+  if (scope === "ai-logs") {
+    if (auth.role !== "admin") {
+      return NextResponse.json({ error: "Hanya admin yang dapat melihat log AI." }, { status: 403 });
+    }
+    const { data, error } = await admin
+      .from("ai_generation_logs")
+      .select(
+        "id, teacher_id, model_name, feature_type, prompt_summary, result_preview, status, key_label, created_at, profiles(full_name)"
+      )
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    return NextResponse.json({
+      logs: (data ?? []).map((row) => {
+        const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+        return {
+          id: row.id,
+          teacherName: prof?.full_name || "Guru",
+          modelName: row.model_name,
+          featureType: row.feature_type,
+          promptSummary: row.prompt_summary,
+          resultPreview: row.result_preview,
+          status: row.status,
+          keyLabel: row.key_label,
+          createdAt: row.created_at,
+        };
+      }),
+    });
+  }
+
   if (scope === "registration-codes") {
     if (auth.role !== "admin") {
       return NextResponse.json({ error: "Hanya admin yang dapat melihat kode registrasi." }, { status: 403 });

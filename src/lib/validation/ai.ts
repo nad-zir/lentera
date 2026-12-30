@@ -157,6 +157,7 @@ export function sanitizeTextForAi(text: string): string {
 export interface AiGenerateRequestInput {
   featureType: AiFeatureType;
   subject: string;
+  classGroup?: string;
   topic: string;
   objectives?: string;
   questionType?: "multiple_choice" | "short_answer" | "essay" | "custom";
@@ -203,6 +204,7 @@ export function validateAiGenerateRequest(
     data: {
       featureType: input.featureType,
       subject,
+      classGroup: input.classGroup ? input.classGroup.trim() : "",
       topic: sanitizeTextForAi(topic),
       objectives: input.objectives ? sanitizeTextForAi(input.objectives.trim()) : "",
       questionType: input.questionType || "multiple_choice",

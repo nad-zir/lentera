@@ -34,21 +34,29 @@ export async function GET(request: Request) {
   }
 
   if (profile.role === "teacher") {
-    const [assignmentsRes, studentCountsRes, chaptersRes] = await Promise.all([
+    const [assignmentsRes, chaptersRes] = await Promise.all([
       admin
         .from("teaching_assignments")
         .select("id, subject_id, class_group_id, subjects(name), class_groups(name, grade_levels(label))")
         .eq("teacher_id", profile.id)
         .eq("is_active", true),
       admin
-        .from("student_profiles")
-        .select("class_group_id")
-        .not("class_group_id", "is", null),
-      admin
         .from("chapters")
         .select("id, subject_id, class_group_id")
         .eq("teacher_id", profile.id),
     ]);
+
+    const uniqueClassIds = Array.from(
+      new Set((assignmentsRes.data ?? []).map((a) => a.class_group_id).filter(Boolean))
+    );
+
+    const studentCountsRes =
+      uniqueClassIds.length > 0
+        ? await admin
+            .from("student_profiles")
+            .select("class_group_id")
+            .in("class_group_id", uniqueClassIds)
+        : { data: [] as { class_group_id: string | null }[] };
 
     const countByClass = new Map<string, number>();
     for (const s of studentCountsRes.data ?? []) {
@@ -78,7 +86,6 @@ export async function GET(request: Request) {
       };
     });
 
-    const uniqueClassIds = new Set((assignmentsRes.data ?? []).map((a) => a.class_group_id));
     let totalStudents = 0;
     for (const cid of uniqueClassIds) {
       totalStudents += countByClass.get(cid) ?? 0;

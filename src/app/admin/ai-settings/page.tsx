@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
 import {
   AI_PROVIDER_PRESETS,
   maskApiKey,
@@ -56,6 +57,12 @@ export default function AdminAiSettingsPage() {
     setPriority(loadedKeys.length + 1);
     setLogs(loadAiLogs());
     setFreeAiEnabled(loadFreeAiEnabled());
+
+    fetchAdminMasterData<{ logs: AiGenerationLogRecord[] }>("ai-logs").then((data) => {
+      if (data?.logs && data.logs.length > 0) {
+        setLogs(data.logs);
+      }
+    });
   }, []);
 
   const handleProviderChange = (nextProvider: AiProviderType) => {

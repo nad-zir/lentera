@@ -166,16 +166,80 @@ function buildDefaultStructuredQuestions(
 
 function buildGeminiPrompt(req: AiGenerateRequestInput): string {
   if (req.featureType === "material_draft") {
-    return [
-      `Anda adalah asisten penyusun materi pembelajaran PKBM (Pendidikan Kesetaraan) berbahasa Indonesia.`,
-      `Mata Pelajaran: ${req.subject}`,
-      `Topik / Judul BAB: ${req.topic}`,
-      req.objectives ? `Tujuan Pembelajaran (TP): ${req.objectives}` : "",
-      `Susun DRAFT materi ajar yang terstruktur (Pengantar, Penjelasan Inti bertahap, Contoh Soal/Kasus, dan Rangkuman singkat).`,
-      `Gunakan bahasa yang jelas, ramah pelajar Paket A/B/C, dan siap ditinjau ulang oleh guru.`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const mapel = req.subject;
+    const kelas = req.classGroup || "Umum";
+    const topik = req.topic;
+    const tp = req.objectives || "-";
+
+    return `# INSTRUKSI KHUSUS CONTENT GENERATOR
+
+## TUGAS UTAMA
+Hasilkan ISI MATERI AJAR yang lengkap, mendalam, sistematis, akurat, dan mudah dipahami peserta didik berdasarkan input guru.
+
+Aplikasi sudah menyediakan identitas dokumen secara otomatis. Oleh karena itu, AI HANYA menghasilkan konten isi materi.
+
+## INPUT
+- Mata Pelajaran: ${mapel}
+- Kelas: ${kelas}
+- Judul BAB/Topik: ${topik}
+- Tujuan Pembelajaran: ${tp}
+
+## LARANGAN
+JANGAN menghasilkan:
+- Identitas mata pelajaran.
+- Nama sekolah atau lembaga.
+- Nama guru.
+- Kelas atau semester.
+- Judul dokumen atau halaman sampul.
+- Tujuan pembelajaran dalam bentuk identitas dokumen.
+- Modul ajar, RPP, atau alur pembelajaran.
+- Langkah-langkah kegiatan mengajar guru.
+- Format administrasi pembelajaran.
+
+Jangan mengulang informasi input di bagian isi.
+
+## STRUKTUR KONTEN
+
+Susun isi materi secara fleksibel sesuai karakteristik topik:
+
+1. Pengantar materi yang kontekstual.
+2. Pembahasan konsep dasar.
+3. Pembahasan setiap subtopik secara mendalam.
+4. Penjelasan karakteristik, proses, mekanisme, atau hubungan antarkonsep sesuai kebutuhan.
+5. Contoh konkret dan penerapannya.
+6. Tabel, perbandingan, atau ilustrasi jika relevan.
+7. Studi kasus atau fenomena kontekstual jika relevan.
+8. Rangkuman materi.
+9. Glosarium istilah penting.
+
+Tidak harus memaksakan semua bagian jika tidak relevan. Prioritaskan kelengkapan pembahasan inti.
+
+## STANDAR PENULISAN
+
+- Tulis materi secara substantif, bukan sekadar kerangka.
+- Setiap subtopik harus memiliki penjelasan yang cukup.
+- Gunakan paragraf penjelasan yang runtut.
+- Gunakan bahasa sesuai jenjang peserta didik.
+- Jelaskan istilah ilmiah atau istilah khusus.
+- Sertakan contoh nyata.
+- Hubungkan konsep yang saling berkaitan.
+- Hindari pengulangan.
+- Hindari kalimat kosong yang tidak memberikan informasi.
+- Jangan mengganti penjelasan materi dengan instruksi berdiskusi atau bertanya kepada guru.
+- Jangan mengarang fakta atau referensi.
+
+## KETENTUAN OUTPUT
+
+Keluarkan hanya isi materi dalam format terstruktur yang dapat diproses aplikasi.
+
+Gunakan heading dan subheading secara hierarkis.
+
+Jangan sertakan identitas dokumen karena sudah disediakan aplikasi.
+
+Materi harus benar-benar bisa dibaca dan dipelajari siswa secara mandiri, dengan guru sebagai pendamping.
+
+PRINSIP UTAMA:
+AI bertugas sebagai PENULIS MATERI AJAR, bukan PENYUSUN RENCANA PEMBELAJARAN.`;
   }
 
   if (req.featureType === "illustration") {
