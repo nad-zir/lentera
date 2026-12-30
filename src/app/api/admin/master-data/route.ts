@@ -56,7 +56,7 @@ async function requireAdminOrPrincipal(request: Request) {
     };
   }
 
-  return { admin };
+  return { admin, role: profile.role as string, userId: userData.user.id };
 }
 
 export async function GET(request: Request) {
@@ -299,5 +299,81 @@ export async function GET(request: Request) {
     });
   }
 
+  if (scope === "users") {
+    const { data: usersData, error: usersErr } = await admin
+      .from("profiles")
+      .select("id, full_name, email, role, is_active")
+      .order("role", { ascending: true })
+      .order("full_name", { ascending: true });
+
+    if (usersErr) {
+      return NextResponse.json({ error: usersErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      users: (usersData ?? []).map((u) => ({
+        id: u.id,
+        fullName: u.full_name,
+        email: u.email,
+        role: u.role,
+        isActive: u.is_active,
+      })),
+    });
+  }
+
   return NextResponse.json({ error: "Scope tidak dikenal." }, { status: 400 });
+}
+
+export async function DELETE(request: Request) {
+  const auth = await requireAdminOrPrincipal(request);
+  if (auth.error) return auth.error;
+  if (auth.role !== "admin") {
+    return NextResponse.json(
+      { error: "Hanya admin yang dapat menghapus akun non-admin." },
+      { status: 403 }
+    );
+  }
+
+  const admin = auth.admin;
+  const { data: nonAdmins, error } = await admin
+    .from("profiles")
+    .select("id")
+    .neq("role", "admin");
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  let deleted = 0;
+  let failed = 0;
+  const rows = nonAdmins ?? [];
+  const batchSize = 10;
+
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const batch = rows.slice(i, i + batchSize);
+    await Promise.all(
+      batch.map(async (p) => {
+        const { error: delErr } = await admin.auth.admin.deleteUser(p.id);
+        if (delErr) {
+          const { error: profErr } = await admin
+            .from("profiles")
+            .delete()
+            .eq("id", p.id);
+          if (profErr) failed++;
+          else deleted++;
+        } else {
+          deleted++;
+        }
+      })
+    );
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_id: auth.userId,
+    action: "bulk_delete_non_admin_users",
+    entity: "profiles",
+    metadata: { deleted, failed },
+  });
+
+  return NextResponse.json({ deleted, failed });
 }

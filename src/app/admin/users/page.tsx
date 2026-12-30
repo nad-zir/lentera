@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
 import {
   previewStudentCsvImport,
   type ImportPreviewSummary,
@@ -19,6 +20,7 @@ import {
   AlertTriangle,
   UserCheck,
   UserX,
+  Trash2,
 } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin"];
@@ -31,16 +33,64 @@ interface ManagedUser {
   isActive: boolean;
 }
 
-const INITIAL_USERS: ManagedUser[] = [
-  { id: "u1", fullName: "Admin PKBM", email: "admin@sekolah", role: "admin", isActive: true },
-  { id: "u2", fullName: "Drs. H. Ahmad Fauzi", email: "guru@sekolah", role: "teacher", isActive: true },
-  { id: "u3", fullName: "Siti Aminah, M.Pd.", email: "siti.aminah@sekolah.id", role: "teacher", isActive: true },
-  { id: "u4", fullName: "Budi Santoso", email: "siswa@sekolah", role: "student", isActive: true },
-  { id: "u5", fullName: "Ani Wulandari", email: "ani.wulandari@sekolah.id", role: "student", isActive: true },
-];
-
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<ManagedUser[]>(INITIAL_USERS);
+  const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [isClearingNonAdmin, setIsClearingNonAdmin] = useState(false);
+
+  const loadUsers = () => {
+    fetchAdminMasterData<{ users: ManagedUser[] }>("users").then((data) => {
+      if (data?.users) setUsers(data.users);
+    });
+  };
+
+  useEffect(() => {
+    loadUsers();
+  }, []);
+
+  const handleClearNonAdminUsers = async () => {
+    const nonAdminCount = users.filter((u) => u.role !== "admin").length;
+    if (nonAdminCount === 0) {
+      setImportFeedback("Tidak ada akun non-admin untuk dihapus.");
+      return;
+    }
+    const ok = window.confirm(
+      `Hapus ${nonAdminCount} akun & email non-admin (guru, kepala sekolah, dan siswa) agar pengguna bisa mendaftar ulang dengan email pribadi? Akun Admin tetap dipertahankan.`
+    );
+    if (!ok) return;
+
+    setIsClearingNonAdmin(true);
+    setImportError(null);
+    setImportFeedback(null);
+
+    try {
+      const client = getSupabaseBrowserClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      if (!token) {
+        setImportError("Sesi autentikasi tidak ditemukan.");
+        return;
+      }
+
+      const res = await fetch("/api/admin/master-data", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as { deleted?: number; failed?: number; error?: string };
+      if (!res.ok) {
+        setImportError(data.error || "Gagal menghapus akun non-admin.");
+        return;
+      }
+
+      setImportFeedback(
+        `Berhasil menghapus ${data.deleted ?? 0} akun non-admin${data.failed ? ` (${data.failed} gagal)` : ""}.`
+      );
+      loadUsers();
+    } catch {
+      setImportError("Terjadi kesalahan saat menghapus akun non-admin.");
+    } finally {
+      setIsClearingNonAdmin(false);
+    }
+  };
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | UserRole>("all");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -181,6 +231,15 @@ export default function AdminUsersPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClearNonAdminUsers}
+                disabled={isClearingNonAdmin}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-bold text-xs hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Trash2 className="w-4 h-4" />
+                {isClearingNonAdmin ? "Menghapus..." : "Hapus Akun Non-Admin"}
+              </button>
               <button
                 type="button"
                 onClick={handleDownloadTemplate}
