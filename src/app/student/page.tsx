@@ -1,14 +1,55 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { BookOpen, Users, Award, Calendar, Clock, CheckCircle2, FileText, ArrowRight } from "lucide-react";
 
 const STUDENT_ROLES: UserRole[] = ["student"];
 
 export default function StudentDashboard() {
+  const [studentName, setStudentName] = useState("Murid PKBM");
+  const [classGroup, setClassGroup] = useState("Belum ditempatkan");
+  const [level, setLevel] = useState("PKBM");
+  const [subjectsCount, setSubjectsCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/portal/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !active) return;
+      const payload = (await res.json()) as {
+        profile?: { full_name?: string };
+        studentData?: {
+          classGroup: string;
+          level: string;
+          subjectsCount: number;
+        };
+      };
+      if (!active) return;
+      if (payload.profile?.full_name) setStudentName(payload.profile.full_name);
+      if (payload.studentData) {
+        setClassGroup(payload.studentData.classGroup);
+        setLevel(payload.studentData.level);
+        setSubjectsCount(payload.studentData.subjectsCount);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <RoleGuard allowedRoles={STUDENT_ROLES}>
     <Layout>
@@ -59,10 +100,10 @@ export default function StudentDashboard() {
               Semester Genap 2026/2027
             </span>
             <h1 className="text-3xl md:text-4xl font-display font-extrabold mt-3 mb-2 tracking-tight drop-shadow-sm">
-              Selamat Belajar, Budi Santoso! 👋
+              Selamat Belajar, {studentName}! 👋
             </h1>
             <p className="text-white/90 text-sm md:text-base leading-relaxed">
-              Anda terdaftar di Paket C (Setara SMA) dengan 3 mata pelajaran aktif minggu ini. Tetap semangat menyelesaikan modul dan tugas tepat waktu.
+              Anda terdaftar di {level} • Rombel {classGroup} dengan {subjectsCount} mata pelajaran aktif. Tetap semangat menyelesaikan modul dan tugas tepat waktu.
             </p>
           </div>
         </div>
@@ -75,7 +116,7 @@ export default function StudentDashboard() {
             </div>
             <div>
               <p className="text-xs font-bold text-[var(--pk-muted)] uppercase">Mata Pelajaran</p>
-              <p className="text-2xl font-display font-extrabold text-[var(--pk-text)] mt-0.5">6 Aktif</p>
+              <p className="text-2xl font-display font-extrabold text-[var(--pk-text)] mt-0.5">{subjectsCount} Aktif</p>
             </div>
           </div>
 

@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   BookOpen,
   Users,
@@ -20,25 +22,65 @@ import {
 
 const TEACHER_ROLES: UserRole[] = ["teacher"];
 
+interface TeacherClassItem {
+  id: string;
+  subject: string;
+  classGroup: string;
+  level: string;
+  students: number;
+  chaptersCount: number;
+}
+
 export default function TeacherDashboard() {
+  const [teacherName, setTeacherName] = useState("Guru PKBM");
+  const [teacherEmail, setTeacherEmail] = useState("");
+  const [activeClassesCount, setActiveClassesCount] = useState(0);
+  const [totalStudents, setTotalStudents] = useState(0);
+  const [classes, setClasses] = useState<TeacherClassItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/portal/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !active) return;
+      const payload = (await res.json()) as {
+        profile?: { full_name?: string; email?: string };
+        teacherData?: {
+          activeClassesCount: number;
+          totalStudents: number;
+          classes: TeacherClassItem[];
+        };
+      };
+      if (!active) return;
+      if (payload.profile?.full_name) setTeacherName(payload.profile.full_name);
+      if (payload.profile?.email) setTeacherEmail(payload.profile.email);
+      if (payload.teacherData) {
+        setActiveClassesCount(payload.teacherData.activeClassesCount);
+        setTotalStudents(payload.teacherData.totalStudents);
+        setClasses(payload.teacherData.classes);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const stats = [
-    { label: "Kelas Aktif", value: "4", icon: BookOpen, note: "Paket A, B, C", color: "bg-emerald-50 text-emerald-600" },
-    { label: "Siswa Binaan", value: "128", icon: Users, note: "Aktif mengikuti sesi", color: "bg-blue-50 text-blue-600" },
-    { label: "Tugas Dikumpulkan", value: "92", icon: CheckSquare, note: "Perlu penilaian", color: "bg-amber-50 text-amber-600" },
-    { label: "Jadwal Mengajar", value: "3", icon: Calendar, note: "Hari ini", color: "bg-purple-50 text-purple-600" },
+    { label: "Kelas Aktif", value: String(activeClassesCount), icon: BookOpen, note: "Penugasan mengajar", color: "bg-emerald-50 text-emerald-600" },
+    { label: "Siswa Binaan", value: String(totalStudents), icon: Users, note: "Total siswa di rombel", color: "bg-blue-50 text-blue-600" },
+    { label: "Tugas Dikumpulkan", value: "0", icon: CheckSquare, note: "Perlu penilaian", color: "bg-amber-50 text-amber-600" },
+    { label: "Jadwal Mengajar", value: "0", icon: Calendar, note: "Hari ini", color: "bg-purple-50 text-purple-600" },
   ];
 
-  const classes = [
-    { name: "Matematika Paket C", level: "Setara SMA", students: 35, time: "Senin, 09:00 WIB", progress: 80, color: "bg-emerald-100 text-emerald-800" },
-    { name: "Bahasa Indonesia Paket B", level: "Setara SMP", students: 42, time: "Selasa, 10:30 WIB", progress: 55, color: "bg-blue-100 text-blue-800" },
-    { name: "Pendidikan Pancasila Paket A", level: "Setara SD", students: 51, time: "Rabu, 08:00 WIB", progress: 35, color: "bg-amber-100 text-amber-800" },
-  ];
-
-  const submissions = [
-    { title: "Uji Kompetensi Aljabar Bab 3", student: "Budi Santoso", time: "10 menit lalu", badge: "bg-red-50 text-red-600" },
-    { title: "Esai Argumen Bahasa Indonesia", student: "Siti Aminah", time: "1 jam lalu", badge: "bg-amber-50 text-amber-600" },
-    { title: "Diskusi Forum Paket C", student: "Andi Wijaya", time: "3 jam lalu", badge: "bg-blue-50 text-blue-600" },
-  ];
+  const submissions: { title: string; student: string; time: string; badge: string }[] = [];
 
   return (
     <RoleGuard allowedRoles={TEACHER_ROLES}>
@@ -69,9 +111,11 @@ export default function TeacherDashboard() {
               <span className="px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-semibold uppercase tracking-wider border border-white/15">
                 Panel Pengajar
               </span>
-              <h1 className="text-3xl font-display font-extrabold mt-3 mb-2">Dashboard Guru</h1>
+              <h1 className="text-3xl font-display font-extrabold mt-3 mb-2">
+                Selamat Datang, {teacherName}
+              </h1>
               <p className="text-white/90 text-sm md:text-base">
-                Kelola kelas, materi pembelajaran, dan penilaian siswa PKBM Hasta Parama Widya.
+                {teacherEmail ? `${teacherEmail} • ` : ""}Kelola kelas, materi pembelajaran, dan penilaian siswa PKBM.
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">
@@ -122,25 +166,29 @@ export default function TeacherDashboard() {
               <Link href="/teacher/classes" className="text-xs font-bold text-[var(--pk-primary)] hover:underline">Lihat Semua</Link>
             </div>
             <div className="space-y-3">
-              {classes.map((cls, i) => (
-                <div key={i} className="p-4 rounded-2xl border border-[var(--pk-border)] hover:border-[var(--pk-primary)]/40 hover:bg-[var(--pk-hover)] transition-all">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <h3 className="font-display font-bold text-sm text-[var(--pk-text)] truncate">{cls.name}</h3>
-                      <p className="text-xs text-[var(--pk-muted)] mt-0.5">{cls.level} • {cls.students} Siswa</p>
+              {classes.length === 0 ? (
+                <p className="text-sm text-[var(--pk-muted)] py-6 text-center">
+                  Belum ada penugasan kelas &amp; mapel. Hubungi Admin untuk menugaskan mata pelajaran ke akun Anda.
+                </p>
+              ) : (
+                classes.map((cls) => (
+                  <div key={cls.id} className="p-4 rounded-2xl border border-[var(--pk-border)] hover:border-[var(--pk-primary)]/40 hover:bg-[var(--pk-hover)] transition-all">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <h3 className="font-display font-bold text-sm text-[var(--pk-text)] truncate">
+                          {cls.subject} — {cls.classGroup}
+                        </h3>
+                        <p className="text-xs text-[var(--pk-muted)] mt-0.5">
+                          {cls.level} • {cls.students} Siswa
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 bg-emerald-100 text-emerald-800">
+                        {cls.chaptersCount} BAB
+                      </span>
                     </div>
-                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 ${cls.color}`}>
-                      {cls.time}
-                    </span>
                   </div>
-                  <div className="mt-3 flex items-center gap-3">
-                    <div className="flex-1 bg-[var(--pk-border)] h-2 rounded-full overflow-hidden">
-                      <div className="bg-[var(--pk-primary)] h-full rounded-full transition-all" style={{ width: `${cls.progress}%` }} />
-                    </div>
-                    <span className="text-[10px] font-bold text-[var(--pk-muted)]">{cls.progress}% selesai</span>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
@@ -152,21 +200,27 @@ export default function TeacherDashboard() {
                   <ClipboardList className="w-5 h-5 text-[var(--pk-primary)]" />
                   Tugas Terkumpul
                 </h2>
-                <span className="px-2.5 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg">3 Baru</span>
+                <span className="px-2.5 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg">{submissions.length} Baru</span>
               </div>
               <div className="space-y-3">
-                {submissions.map((sub, i) => (
-                  <div key={i} className="flex items-start gap-3 p-3 rounded-xl border border-[var(--pk-border)] hover:bg-[var(--pk-hover)] transition-colors">
-                    <div className="w-9 h-9 rounded-xl bg-[var(--pk-hover)] text-[var(--pk-text)] flex items-center justify-center font-bold text-sm shrink-0">
-                      {sub.student.charAt(0)}
+                {submissions.length === 0 ? (
+                  <p className="text-xs text-[var(--pk-muted)] py-4 text-center">
+                    Belum ada pengumpulan tugas baru.
+                  </p>
+                ) : (
+                  submissions.map((sub, i) => (
+                    <div key={i} className="flex items-start gap-3 p-3 rounded-xl border border-[var(--pk-border)] hover:bg-[var(--pk-hover)] transition-colors">
+                      <div className="w-9 h-9 rounded-xl bg-[var(--pk-hover)] text-[var(--pk-text)] flex items-center justify-center font-bold text-sm shrink-0">
+                        {sub.student.charAt(0)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-xs text-[var(--pk-text)] truncate">{sub.title}</p>
+                        <p className="text-[11px] text-[var(--pk-muted)] truncate">{sub.student} • {sub.time}</p>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${sub.badge}`}>Baru</span>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold text-xs text-[var(--pk-text)] truncate">{sub.title}</p>
-                      <p className="text-[11px] text-[var(--pk-muted)] truncate">{sub.student} • {sub.time}</p>
-                    </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${sub.badge}`}>Baru</span>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
               <Link
                 href="/teacher/assignments"

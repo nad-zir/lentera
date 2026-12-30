@@ -124,36 +124,37 @@ export default function AdminTeachersPage() {
     loadTeachers();
   };
 
-  const handleAddAssignment = (e: React.FormEvent) => {
+  const handleAddAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTeacherId) return;
-    setTeachers((prev) =>
-      prev.map((t) => {
-        if (t.id !== selectedTeacherId) return t;
-        const exists = t.assignments.some(
-          (a) => a.subject === newSubject && a.classGroup === newClassGroup
-        );
-        if (exists) return t;
-        return {
-          ...t,
-          assignments: [
-            ...t.assignments,
-            { id: Date.now().toString(), subject: newSubject, classGroup: newClassGroup },
-          ],
-        };
-      })
-    );
+    setActionError(null);
+    setActionNotice(null);
+
+    const res = await postAdminMasterData({
+      type: "assignment",
+      teacherId: selectedTeacherId,
+      subject: newSubject,
+      classGroup: newClassGroup,
+    });
+    if (!res.ok) {
+      setActionError(res.error || "Gagal menyimpan penugasan guru.");
+      setSelectedTeacherId(null);
+      return;
+    }
+
     setSelectedTeacherId(null);
+    setActionNotice("Penugasan mengajar berhasil disimpan.");
+    loadTeachers();
   };
 
-  const removeAssignment = (teacherId: string, assignmentId: string) => {
-    setTeachers((prev) =>
-      prev.map((t) =>
-        t.id === teacherId
-          ? { ...t, assignments: t.assignments.filter((a) => a.id !== assignmentId) }
-          : t
-      )
-    );
+  const removeAssignment = async (_teacherId: string, assignmentId: string) => {
+    setActionError(null);
+    const res = await deleteAdminMasterData("assignment", assignmentId);
+    if (!res.ok) {
+      setActionError(res.error || "Gagal menghapus penugasan.");
+      return;
+    }
+    loadTeachers();
   };
 
   return (

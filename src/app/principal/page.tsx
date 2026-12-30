@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   Users,
   Shield,
@@ -18,11 +20,36 @@ import {
 const PRINCIPAL_ROLES: UserRole[] = ["principal"];
 
 export default function PrincipalDashboard() {
+  const [overview, setOverview] = useState({ students: 0, teachers: 0, classes: 0, subjects: 0 });
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/portal/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !active) return;
+      const payload = (await res.json()) as {
+        overview?: { students: number; teachers: number; classes: number; subjects: number };
+      };
+      if (active && payload.overview) setOverview(payload.overview);
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const stats = [
-    { label: "Total Siswa", value: "487", icon: Users, color: "bg-emerald-50 text-emerald-600" },
-    { label: "Total Guru", value: "34", icon: Shield, color: "bg-blue-50 text-blue-600" },
-    { label: "Total Kelas", value: "15", icon: Folder, color: "bg-amber-50 text-amber-600" },
-    { label: "Total Mapel", value: "12", icon: ClipboardList, color: "bg-purple-50 text-purple-600" },
+    { label: "Total Siswa", value: String(overview.students), icon: Users, color: "bg-emerald-50 text-emerald-600" },
+    { label: "Total Guru", value: String(overview.teachers), icon: Shield, color: "bg-blue-50 text-blue-600" },
+    { label: "Total Kelas", value: String(overview.classes), icon: Folder, color: "bg-amber-50 text-amber-600" },
+    { label: "Total Mapel", value: String(overview.subjects), icon: ClipboardList, color: "bg-purple-50 text-purple-600" },
   ];
 
   const monitoringLinks = [

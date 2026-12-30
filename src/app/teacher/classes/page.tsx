@@ -9,6 +9,7 @@ import {
   loadSharedMaterials,
   type MaterialRecord,
 } from "@/lib/storage/materials-store";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   LayoutDashboard,
   Users,
@@ -20,38 +21,43 @@ import {
 
 const TEACHER_ROLES: UserRole[] = ["teacher"];
 
-const ASSIGNED_CLASSES = [
-  {
-    id: "cls-1",
-    subject: "Matematika",
-    classGroup: "Paket C - IPA 1",
-    level: "Setara SMA",
-    students: 28,
-    chaptersCount: 2,
-  },
-  {
-    id: "cls-2",
-    subject: "Matematika",
-    classGroup: "Paket C - IPS 1",
-    level: "Setara SMA",
-    students: 35,
-    chaptersCount: 2,
-  },
-  {
-    id: "cls-3",
-    subject: "Bahasa Indonesia",
-    classGroup: "Paket C - IPS 1",
-    level: "Setara SMA",
-    students: 35,
-    chaptersCount: 1,
-  },
-];
+interface AssignedClassItem {
+  id: string;
+  subject: string;
+  classGroup: string;
+  level: string;
+  students: number;
+  chaptersCount: number;
+}
 
 export default function TeacherClassesPage() {
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
+  const [assignedClasses, setAssignedClasses] = useState<AssignedClassItem[]>([]);
 
   useEffect(() => {
     setMaterials(loadSharedMaterials());
+    let active = true;
+    async function load() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/portal/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !active) return;
+      const payload = (await res.json()) as {
+        teacherData?: { classes: AssignedClassItem[] };
+      };
+      if (active && payload.teacherData?.classes) {
+        setAssignedClasses(payload.teacherData.classes);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -87,7 +93,12 @@ export default function TeacherClassesPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {ASSIGNED_CLASSES.map((item) => {
+            {assignedClasses.length === 0 ? (
+              <div className="md:col-span-2 lg:col-span-3 bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center text-sm text-[var(--pk-muted)]">
+                Belum ada kelas dan mata pelajaran yang ditugaskan ke akun Anda.
+              </div>
+            ) : (
+              assignedClasses.map((item) => {
               const classMaterials = materials.filter(
                 (m) =>
                   m.classGroup === item.classGroup &&
@@ -133,7 +144,8 @@ export default function TeacherClassesPage() {
                   </Link>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </div>
       </Layout>

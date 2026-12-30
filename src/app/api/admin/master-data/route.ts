@@ -490,6 +490,49 @@ export async function POST(request: Request) {
     return NextResponse.json({ id: inserted.id }, { status: 201 });
   }
 
+  if (type === "assignment") {
+    const teacherProfileId = typeof body.teacherId === "string" ? body.teacherId : "";
+    const subjectName = typeof body.subject === "string" ? body.subject.trim() : "";
+    const className = typeof body.classGroup === "string" ? body.classGroup.trim() : "";
+
+    if (!teacherProfileId || !subjectName || !className) {
+      return NextResponse.json({ error: "Guru, mapel, dan kelas wajib diisi." }, { status: 400 });
+    }
+
+    const [{ data: tp }, { data: subj }, { data: cg }, { data: ay }] = await Promise.all([
+      admin.from("teacher_profiles").select("id, profile_id").eq("id", teacherProfileId).maybeSingle(),
+      admin.from("subjects").select("id").eq("name", subjectName).limit(1).maybeSingle(),
+      admin.from("class_groups").select("id").eq("name", className).limit(1).maybeSingle(),
+      admin.from("academic_years").select("id").eq("is_active", true).limit(1).maybeSingle(),
+    ]);
+
+    if (!tp) return NextResponse.json({ error: "Data guru tidak ditemukan." }, { status: 404 });
+    if (!tp.profile_id) {
+      return NextResponse.json(
+        { error: "Guru ini belum mendaftar/aktivasi email akun. Minta guru daftar terlebih dahulu agar penugasan tersimpan ke akunnya." },
+        { status: 400 }
+      );
+    }
+    if (!subj || !cg || !ay) {
+      return NextResponse.json({ error: "Mapel, kelas, atau tahun ajaran aktif tidak ditemukan." }, { status: 400 });
+    }
+
+    const { data: inserted, error } = await admin
+      .from("teaching_assignments")
+      .insert({
+        teacher_id: tp.profile_id,
+        subject_id: subj.id,
+        class_group_id: cg.id,
+        academic_year_id: ay.id,
+        is_active: true,
+      })
+      .select("id")
+      .single();
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ id: inserted.id }, { status: 201 });
+  }
+
   if (type === "import-students") {
     const rows = Array.isArray(body.rows) ? body.rows : [];
     if (rows.length === 0) {
@@ -728,6 +771,12 @@ export async function DELETE(request: Request) {
 
   if (type === "teacher" && id) {
     const { error } = await admin.from("teacher_profiles").delete().eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ deleted: 1 });
+  }
+
+  if (type === "assignment" && id) {
+    const { error } = await admin.from("teaching_assignments").delete().eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ deleted: 1 });
   }

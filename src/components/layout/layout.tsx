@@ -67,23 +67,27 @@ export function Layout({ children }: LayoutProps) {
         const client = getSupabaseBrowserClient();
         if (client) {
           const { data: sessionData } = await client.auth.getSession();
-          const user = sessionData.session?.user;
-          if (user) {
-            const { data: profile } = await client
-              .from("profiles")
-              .select("full_name, role")
-              .eq("id", user.id)
-              .maybeSingle();
-
-            if (active && profile) {
-              if (profile.full_name) {
-                setUserName(profile.full_name);
-                localStorage.setItem("user-name", profile.full_name);
+          const token = sessionData.session?.access_token;
+          if (token) {
+            const res = await fetch("/api/portal/me", {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (res.ok) {
+              const payload = (await res.json()) as {
+                profile?: { full_name?: string; role?: string };
+              };
+              if (active && payload.profile) {
+                if (payload.profile.full_name) {
+                  setUserName(payload.profile.full_name);
+                  localStorage.setItem("user-name", payload.profile.full_name);
+                }
+                if (payload.profile.role) {
+                  const r = String(payload.profile.role).toLowerCase();
+                  setUserRole(r);
+                  localStorage.setItem("user-role", r);
+                }
+                setIsAuthenticated(true);
               }
-              if (profile.role) {
-                setUserRole(String(profile.role).toLowerCase());
-              }
-              setIsAuthenticated(true);
             }
           }
         }
