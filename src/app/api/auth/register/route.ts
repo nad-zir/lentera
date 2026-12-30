@@ -120,15 +120,73 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Create role-specific profile record
+    // 4. Link existing unlinked master profile if matched, or create new role-specific profile
     if (assignedRole === "student") {
-      await admin
+      const { data: existingStudent } = await admin
         .from("student_profiles")
-        .upsert({ profile_id: userId, birth_date: birthDate }, { onConflict: "profile_id" });
+        .select("id, class_group_id")
+        .is("profile_id", null)
+        .ilike("full_name", fullName.trim())
+        .eq("birth_date", birthDate)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingStudent) {
+        await admin
+          .from("student_profiles")
+          .update({ profile_id: userId, full_name: fullName.trim() })
+          .eq("id", existingStudent.id);
+
+        if (existingStudent.class_group_id) {
+          const { data: ay } = await admin
+            .from("academic_years")
+            .select("id")
+            .eq("is_active", true)
+            .limit(1)
+            .maybeSingle();
+          if (ay) {
+            await admin.from("enrollments").insert({
+              student_id: userId,
+              class_group_id: existingStudent.class_group_id,
+              academic_year_id: ay.id,
+              status: "active",
+            });
+          }
+        }
+      } else {
+        await admin
+          .from("student_profiles")
+          .upsert(
+            { profile_id: userId, full_name: fullName.trim(), birth_date: birthDate },
+            { onConflict: "profile_id" }
+          );
+      }
     } else if (assignedRole === "teacher") {
-      await admin
+      const { data: existingTeacher } = await admin
         .from("teacher_profiles")
-        .upsert({ profile_id: userId, birth_date: birthDate }, { onConflict: "profile_id" });
+        .select("id")
+        .is("profile_id", null)
+        .ilike("full_name", `%${fullName.trim()}%`)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingTeacher) {
+        await admin
+          .from("teacher_profiles")
+          .update({ profile_id: userId })
+          .eq("id", existingTeacher.id);
+        await admin
+          .from("class_groups")
+          .update({ homeroom_teacher_id: userId })
+          .eq("homeroom_teacher_profile_id", existingTeacher.id);
+      } else {
+        await admin
+          .from("teacher_profiles")
+          .upsert(
+            { profile_id: userId, full_name: fullName.trim(), birth_date: birthDate },
+            { onConflict: "profile_id" }
+          );
+      }
     }
 
     // 5. Audit log (never record password or raw registration code)

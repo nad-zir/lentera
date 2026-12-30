@@ -71,15 +71,11 @@ export async function GET(request: Request) {
     const [studentsRes, teachersRes, classesRes, subjectsRes, logsRes] =
       await Promise.all([
         admin
-          .from("profiles")
-          .select("id", { count: "exact", head: true })
-          .eq("role", "student")
-          .eq("is_active", true),
+          .from("student_profiles")
+          .select("id", { count: "exact", head: true }),
         admin
-          .from("profiles")
-          .select("id", { count: "exact", head: true })
-          .in("role", ["teacher", "principal"])
-          .eq("is_active", true),
+          .from("teacher_profiles")
+          .select("id", { count: "exact", head: true }),
         admin
           .from("class_groups")
           .select("id", { count: "exact", head: true })
@@ -112,18 +108,18 @@ export async function GET(request: Request) {
   }
 
   if (scope === "classes") {
-    const [classesRes, enrollmentsRes] = await Promise.all([
+    const [classesRes, studentProfilesRes] = await Promise.all([
       admin
         .from("class_groups")
         .select(
-          "id, name, is_active, grade_levels(code, label), homeroom:profiles!class_groups_homeroom_teacher_id_fkey(full_name)"
+          "id, name, is_active, grade_levels(code, label), homeroom:profiles!class_groups_homeroom_teacher_id_fkey(full_name), homeroom_tp:teacher_profiles!class_groups_homeroom_teacher_profile_id_fkey(full_name)"
         )
         .eq("is_active", true)
         .order("name", { ascending: true }),
       admin
-        .from("enrollments")
+        .from("student_profiles")
         .select("class_group_id")
-        .eq("status", "active"),
+        .not("class_group_id", "is", null),
     ]);
 
     if (classesRes.error) {
@@ -134,11 +130,13 @@ export async function GET(request: Request) {
     }
 
     const countByClass = new Map<string, number>();
-    for (const row of enrollmentsRes.data ?? []) {
-      countByClass.set(
-        row.class_group_id,
-        (countByClass.get(row.class_group_id) ?? 0) + 1
-      );
+    for (const row of studentProfilesRes.data ?? []) {
+      if (row.class_group_id) {
+        countByClass.set(
+          row.class_group_id,
+          (countByClass.get(row.class_group_id) ?? 0) + 1
+        );
+      }
     }
 
     const classes = (classesRes.data ?? []).map((row) => {
@@ -148,11 +146,15 @@ export async function GET(request: Request) {
       const homeroom = Array.isArray(row.homeroom)
         ? row.homeroom[0]
         : row.homeroom;
+      const homeroomTp = Array.isArray(row.homeroom_tp)
+        ? row.homeroom_tp[0]
+        : row.homeroom_tp;
       return {
         id: row.id,
         name: row.name,
         level: grade?.label || "PKBM",
-        homeroomTeacher: homeroom?.full_name || "Belum ditentukan",
+        homeroomTeacher:
+          homeroom?.full_name || homeroomTp?.full_name || "Belum ditentukan",
         studentCount: countByClass.get(row.id) ?? 0,
       };
     });
@@ -161,18 +163,13 @@ export async function GET(request: Request) {
   }
 
   if (scope === "students") {
-    const [studentsRes, enrollmentsRes, classesRes] = await Promise.all([
+    const [studentsRes, classesRes] = await Promise.all([
       admin
-        .from("profiles")
+        .from("student_profiles")
         .select(
-          "id, full_name, is_active, created_at, student_profiles(student_number, gender, birth_date)"
+          "id, profile_id, student_number, full_name, gender, birth_date, created_at, profiles(full_name, is_active), class_groups(name)"
         )
-        .eq("role", "student")
         .order("full_name", { ascending: true }),
-      admin
-        .from("enrollments")
-        .select("student_id, status, start_date, class_groups(name)")
-        .eq("status", "active"),
       admin
         .from("class_groups")
         .select("id, name")
@@ -187,36 +184,25 @@ export async function GET(request: Request) {
       );
     }
 
-    const enrollmentByStudent = new Map<
-      string,
-      { className: string; startDate: string }
-    >();
-    for (const enr of enrollmentsRes.data ?? []) {
-      const cg = Array.isArray(enr.class_groups)
-        ? enr.class_groups[0]
-        : enr.class_groups;
-      if (cg?.name) {
-        enrollmentByStudent.set(enr.student_id, {
-          className: cg.name,
-          startDate: enr.start_date,
-        });
-      }
-    }
-
     const students = (studentsRes.data ?? []).map((row) => {
-      const sp = Array.isArray(row.student_profiles)
-        ? row.student_profiles[0]
-        : row.student_profiles;
-      const enr = enrollmentByStudent.get(row.id);
+      const prof = Array.isArray(row.profiles)
+        ? row.profiles[0]
+        : row.profiles;
+      const cg = Array.isArray(row.class_groups)
+        ? row.class_groups[0]
+        : row.class_groups;
+      const className = cg?.name || "Belum ditempatkan";
       return {
         id: row.id,
-        studentNumber: sp?.student_number || "-",
-        fullName: row.full_name,
-        classGroup: enr?.className || "Belum ditempatkan",
-        isActive: row.is_active,
-        history: enr
-          ? [`Terdaftar di ${enr.className} (${enr.startDate})`]
-          : [`Terdaftar di sistem (${row.created_at.slice(0, 10)})`],
+        studentNumber: row.student_number || "-",
+        fullName: prof?.full_name || row.full_name || "Siswa",
+        classGroup: className,
+        isActive: row.profile_id ? (prof?.is_active ?? true) : false,
+        history: [
+          row.profile_id
+            ? `Akun aktif • ${className}`
+            : `Belum aktivasi email • ${className}`,
+        ],
       };
     });
 
@@ -230,12 +216,10 @@ export async function GET(request: Request) {
     const [teachersRes, assignmentsRes, subjectsRes, classesRes] =
       await Promise.all([
         admin
-          .from("profiles")
+          .from("teacher_profiles")
           .select(
-            "id, full_name, email, role, teacher_profiles(employee_number)"
+            "id, profile_id, employee_number, full_name, role, title, profiles(full_name, email, role)"
           )
-          .in("role", ["teacher", "principal"])
-          .eq("is_active", true)
           .order("full_name", { ascending: true }),
         admin
           .from("teaching_assignments")
@@ -279,16 +263,20 @@ export async function GET(request: Request) {
     }
 
     const teachers = (teachersRes.data ?? []).map((row) => {
-      const tp = Array.isArray(row.teacher_profiles)
-        ? row.teacher_profiles[0]
-        : row.teacher_profiles;
+      const prof = Array.isArray(row.profiles)
+        ? row.profiles[0]
+        : row.profiles;
+      const resolvedRole = prof?.role || row.role;
       return {
         id: row.id,
         employeeNumber:
-          tp?.employee_number || (row.role === "principal" ? "KEPSEK" : "-"),
-        fullName: row.full_name,
-        email: row.email,
-        assignments: assignmentsByTeacher.get(row.id) ?? [],
+          row.employee_number ||
+          (resolvedRole === "principal" ? "KEPSEK" : "-"),
+        fullName: prof?.full_name || row.full_name || "Guru",
+        email: prof?.email || "Belum aktivasi email",
+        assignments: row.profile_id
+          ? (assignmentsByTeacher.get(row.profile_id) ?? [])
+          : [],
       };
     });
 
