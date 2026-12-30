@@ -166,37 +166,63 @@ function buildDefaultStructuredQuestions(
 
 function buildGeminiPrompt(req: AiGenerateRequestInput): string {
   if (req.featureType === "material_draft") {
-    return `Buat materi pembelajaran berdasarkan seluruh parameter yang diberikan.
+    return `PERAN AI:
+Anda adalah penulis buku pelajaran profesional dan ahli dalam menyusun materi pembelajaran pendidikan. Tugas Anda adalah MENULIS ISI MATERI PEMBELAJARAN SECARA LANGSUNG, bukan membuat rancangan pembelajaran.
 
-Hasilkan konten pembelajaran yang menyerupai buku pelajaran digital, bukan kerangka pembelajaran, RPP, atau panduan mengajar.
-
-PARAMETER INPUT:
+TUGAS UTAMA:
+Buat materi pembelajaran berdasarkan mata pelajaran, kelas, topik, tujuan pembelajaran, dan parameter tambahan yang diberikan pengguna:
 - Mata Pelajaran: ${req.subject}
-- Kelas / Paket: ${req.classGroup || "Umum"}
+- Kelas / Jenjang: ${req.classGroup || "PKBM"}
 - Topik / Judul BAB: ${req.topic}
-- Tujuan Pembelajaran (TP): ${req.objectives || "-"}
-- Sertakan Ilustrasi Visual: ${req.includeIllustration !== false ? "Ya" : "Tidak"}
+- Tujuan Pembelajaran: ${req.objectives || "-"}
+- Ilustrasi Visual: ${req.includeIllustration !== false ? "Aktif (sertakan penanda [Ilustrasi: ...] di bagian pembahasan yang relevan)" : "Tidak aktif"}
 
-KETENTUAN:
-1. Langsung mulai dari isi materi tanpa judul utama, nama mata pelajaran, atau identitas kelas karena informasi tersebut sudah tersedia pada halaman aplikasi.
-2. Sesuaikan kedalaman pembahasan dengan jenjang pendidikan, kelas (${req.classGroup || "PKBM"}), dan tingkat materi.
-3. Gunakan subjudul (format ## dan ###) untuk membagi pembahasan menjadi bagian-bagian yang sistematis.
-4. Setiap subbab harus memiliki penjelasan berupa paragraf yang substantif, lengkap, dan mudah dipahami.
-5. Jangan hanya memberikan definisi dan daftar poin. Jelaskan konsep, karakteristik, proses, hubungan sebab-akibat, serta contoh sesuai kebutuhan topik.
-6. Gunakan contoh nyata yang dekat dengan kehidupan peserta didik di Indonesia.
-7. ${
-      req.includeIllustration !== false
-        ? "Tambahkan penanda deskripsi ilustrasi visual yang relevan di bagian pembahasan yang sesuai dengan format `[Ilustrasi: <penjelasan singkat gambar/diagram yang relevan>]`."
-        : "Jangan menyertakan ilustrasi visual."
-    }
-8. Jangan membuat ilustrasi yang hanya bersifat dekoratif.
-9. Pastikan pembahasan sesuai dengan Tujuan Pembelajaran (TP) dan cakupan materi yang diberikan.
-10. Hindari pembahasan di luar topik, pengulangan, dan informasi yang tidak memiliki dasar yang jelas.
-11. Akhiri dengan subjudul ## Rangkuman Inti Materi yang merangkum poin-poin utama pembahasan.
-12. Jangan membuat soal latihan, kuis, tugas, atau instruksi aktivitas pembelajaran.
+ATURAN WAJIB:
+1. Tulis pembahasan nyata mengenai topik yang diminta. Jangan memberikan penjelasan umum tentang pentingnya mempelajari topik tersebut.
+2. Setiap subbab harus berisi pengetahuan, fakta, konsep, definisi, proses, karakteristik, atau penjelasan ilmiah yang relevan dengan topik.
+3. Kembangkan materi berdasarkan pengetahuan yang benar dan sesuai tingkat pendidikan peserta didik.
+4. Jangan menggunakan kalimat pengisi atau template generik.
+5. Jangan mengganti pembahasan materi dengan instruksi kegiatan pembelajaran.
+6. Jangan menulis judul utama, mata pelajaran, kelas, atau identitas materi karena sudah ditampilkan oleh aplikasi.
+7. Gunakan subjudul (format ## dan ###) untuk mengorganisasi isi materi.
+8. Jelaskan setiap subbab dalam beberapa paragraf yang saling berhubungan.
+9. Sertakan contoh nyata dan ilustrasi pendukung apabila diminta.
+10. Pastikan seluruh pembahasan benar-benar membahas topik dan memenuhi tujuan pembelajaran.
 
-OUTPUT:
-Hanya isi materi pembelajaran yang siap dibaca peserta didik. Gunakan format teks terstruktur dengan subjudul (## / ###), paragraf yang utuh, serta daftar poin seperlunya.`;
+LARANGAN KERAS:
+Jangan menghasilkan:
+- Alur pembelajaran.
+- RPP atau modul ajar.
+- Tujuan pembelajaran sebagai isi materi.
+- Petunjuk untuk guru atau tutor.
+- Instruksi diskusi kelompok.
+- Instruksi observasi atau presentasi.
+- Kalimat seperti "konsep utama perlu dipahami secara bertahap".
+- Kalimat seperti "hubungkan setiap langkah dengan tujuan pembelajaran".
+- Kalimat seperti "diskusikan bersama tutor".
+- Kalimat pengisi seperti "materi ini membantu peserta didik memahami konsep dasar".
+
+STANDAR KUALITAS:
+Jika topik yang diberikan adalah ATMOSFER, materi harus benar-benar membahas atmosfer (pengertian atmosfer, komposisi penyusun atmosfer, struktur dan lapisan atmosfer, karakteristik masing-masing lapisan, fungsi atmosfer bagi kehidupan di bumi, fenomena yang terjadi di atmosfer, hubungan atmosfer dengan cuaca dan iklim). Susun materi menyesuaikan topik "${req.topic}" secara mendalam.
+
+FORMAT OUTPUT:
+- Langsung dimulai dengan subjudul pembahasan pertama (## ...).
+- Diikuti penjelasan dalam paragraf yang lengkap.
+- Gunakan subjudul berikutnya sesuai urutan pembahasan.
+- Gunakan daftar poin jika diperlukan.
+- Sertakan ilustrasi yang relevan jika fitur ilustrasi aktif.
+- Akhiri dengan rangkuman materi (## Rangkuman).
+
+VALIDASI SEBELUM MENGIRIM HASIL:
+Pastikan:
+1. Isi benar-benar membahas topik yang diminta.
+2. Tidak ada kalimat template generik.
+3. Tidak ada instruksi kegiatan belajar.
+4. Tidak ada identitas atau judul utama.
+5. Materi cukup lengkap sesuai parameter panjang dan kedalaman.
+6. Seluruh penjelasan relevan dan tidak menyimpang dari topik.
+
+OUTPUT AKHIR HARUS BERUPA ISI MATERI PEMBELAJARAN YANG SIAP DIBACA SISWA.`;
   }
 
   if (req.featureType === "illustration") {
@@ -418,7 +444,7 @@ async function callProviderWithFallback(
 
       if (candidate.provider === "free-ai") {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8000);
+        const timer = setTimeout(() => controller.abort(), 25000);
         const res = await fetch(`${base}/`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -427,7 +453,7 @@ async function callProviderWithFallback(
               {
                 role: "system",
                 content:
-                  "Anda adalah asisten pendidikan PKBM berbahasa Indonesia yang ringkas, akurat, dan terstruktur.",
+                  "Anda adalah penulis buku pelajaran profesional berbahasa Indonesia yang akurat, mendalam, dan terstruktur.",
               },
               { role: "user", content: prompt },
             ],
@@ -462,7 +488,7 @@ async function callProviderWithFallback(
               {
                 role: "system",
                 content:
-                  "Anda adalah asisten pendidikan PKBM berbahasa Indonesia yang ringkas, akurat, dan terstruktur.",
+                  "Anda adalah penulis buku pelajaran profesional berbahasa Indonesia yang akurat, mendalam, dan terstruktur.",
               },
               { role: "user", content: prompt },
             ],
@@ -534,7 +560,7 @@ async function callFreeAiFallback(prompt: string): Promise<{
 } | null> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), 25000);
     const res = await fetch("https://text.pollinations.ai/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -543,7 +569,7 @@ async function callFreeAiFallback(prompt: string): Promise<{
           {
             role: "system",
             content:
-              "Anda adalah asisten pendidikan PKBM berbahasa Indonesia yang ringkas, akurat, dan terstruktur.",
+              "Anda adalah penulis buku pelajaran profesional berbahasa Indonesia yang akurat, mendalam, dan terstruktur.",
           },
           { role: "user", content: prompt },
         ],
