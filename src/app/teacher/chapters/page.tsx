@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchTeacherAssignments } from "@/lib/supabase/teacher-portal";
 import {
   validateChapterPayload,
   type ChapterStatus,
@@ -88,7 +89,20 @@ const INITIAL_CHAPTERS: ChapterItem[] = [
 ];
 
 export default function TeacherChaptersPage() {
+  const [assignedSubjects, setAssignedSubjects] = useState<{ id: string; name: string }[]>(ASSIGNED_SUBJECTS);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(ASSIGNED_SUBJECTS[0].id);
+
+  useEffect(() => {
+    fetchTeacherAssignments().then((rows) => {
+      if (rows.length === 0) return;
+      const uniqueSubjects = Array.from(new Set(rows.map((r) => r.subject))).map((name) => ({
+        id: name,
+        name,
+      }));
+      setAssignedSubjects(uniqueSubjects);
+      setSelectedSubjectId(uniqueSubjects[0].id);
+    });
+  }, []);
   const [chapters, setChapters] = useState<ChapterItem[]>(INITIAL_CHAPTERS);
   const [showArchived, setShowArchived] = useState(false);
 
@@ -175,7 +189,7 @@ export default function TeacherChaptersPage() {
     }
 
     const subjectName =
-      ASSIGNED_SUBJECTS.find((s) => s.id === selectedSubjectId)?.name || "";
+      assignedSubjects.find((s) => s.id === selectedSubjectId)?.name || "";
 
     if (editingChapterId) {
       setChapters((prev) =>
@@ -281,7 +295,7 @@ export default function TeacherChaptersPage() {
           {/* Subject Filter & Archive Toggle */}
           <div className="bg-[var(--pk-surface)] p-4 rounded-2xl border border-[var(--pk-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              {ASSIGNED_SUBJECTS.map((sub) => (
+              {assignedSubjects.map((sub) => (
                 <button
                   key={sub.id}
                   type="button"

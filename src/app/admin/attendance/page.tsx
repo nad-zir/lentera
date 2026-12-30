@@ -4,8 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
-  loadTeacherAttendance,
   saveTeacherAttendance,
   type TeacherAttendanceRecord,
 } from "@/lib/storage/attendance-store";
@@ -30,26 +30,27 @@ export default function AdminTeacherAttendancePage() {
     useState<TeacherAttendanceRecord | null>(null);
 
   const syncAttendance = useCallback(async () => {
-    const local = loadTeacherAttendance();
-    setRecords(local);
     try {
-      const res = await fetch("/api/teacher/attendance");
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+
+      const res = await fetch("/api/teacher/attendance", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (res.ok) {
         const json = (await res.json()) as {
           records?: TeacherAttendanceRecord[];
         };
-        if (json.records && json.records.length > 0) {
-          const serverIds = new Set(json.records.map((r) => r.id));
-          const merged = [
-            ...json.records,
-            ...local.filter((r) => !serverIds.has(r.id)),
-          ];
-          setRecords(merged);
-          saveTeacherAttendance(merged);
+        if (Array.isArray(json.records)) {
+          setRecords(json.records);
+          saveTeacherAttendance(json.records);
         }
       }
     } catch {
-      // Gunakan data lokal bila fetch gagal
+      // Abaikan bila gagal memuat
     }
   }, []);
 
@@ -76,14 +77,56 @@ export default function AdminTeacherAttendancePage() {
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
 
-    const rowsHtml = filtered
+    // Kelompokkan per (Nama Guru + Tanggal) agar menampilkan Jam Berangkat & Jam Pulang
+    const grouped = new Map<
+      string,
+      {
+        teacherName: string;
+        date: string;
+        checkInTime: string;
+        checkOutTime: string;
+        coords: string;
+        notes: string[];
+      }
+    >();
+
+    for (const rec of filtered) {
+      const [datePart, timePart = ""] = rec.recordedAt.split("T");
+      const key = `${rec.teacherName}__${datePart}`;
+      const existing = grouped.get(key) ?? {
+        teacherName: rec.teacherName,
+        date: datePart,
+        checkInTime: "-",
+        checkOutTime: "-",
+        coords: `${rec.latitude}, ${rec.longitude}`,
+        notes: [],
+      };
+
+      if (rec.attendanceType === "check_in") {
+        if (existing.checkInTime === "-" || timePart < existing.checkInTime) {
+          existing.checkInTime = timePart;
+        }
+      } else {
+        if (existing.checkOutTime === "-" || timePart > existing.checkOutTime) {
+          existing.checkOutTime = timePart;
+        }
+      }
+      if (rec.notes?.trim() && !existing.notes.includes(rec.notes.trim())) {
+        existing.notes.push(rec.notes.trim());
+      }
+      grouped.set(key, existing);
+    }
+
+    const rowsHtml = Array.from(grouped.values())
       .map(
-        (rec) => `<tr>
-          <td>${esc(rec.teacherName)}</td>
-          <td>${rec.attendanceType === "check_in" ? "Masuk" : "Pulang"}</td>
-          <td>${esc(rec.recordedAt.replace("T", " "))}</td>
-          <td>${rec.latitude}, ${rec.longitude}</td>
-          <td>${esc(rec.notes || "-")}</td>
+        (row, idx) => `<tr>
+          <td>${idx + 1}</td>
+          <td>${esc(row.teacherName)}</td>
+          <td>${esc(row.date)}</td>
+          <td>${esc(row.checkInTime)}</td>
+          <td>${esc(row.checkOutTime)}</td>
+          <td>${esc(row.coords)}</td>
+          <td>${esc(row.notes.join("; ") || "-")}</td>
         </tr>`
       )
       .join("");
@@ -94,9 +137,11 @@ export default function AdminTeacherAttendancePage() {
   <table border="1" cellspacing="0" cellpadding="6">
     <thead>
       <tr style="background:#065f46;color:#ffffff;font-weight:bold;">
+        <th>No</th>
         <th>Nama Guru</th>
-        <th>Jenis Presensi</th>
-        <th>Waktu</th>
+        <th>Tanggal</th>
+        <th>Jam Berangkat</th>
+        <th>Jam Pulang</th>
         <th>Koordinat GPS</th>
         <th>Catatan</th>
       </tr>

@@ -1,7 +1,4 @@
 import { NextResponse } from "next/server";
-import fs from "fs/promises";
-import path from "path";
-import os from "os";
 import {
   createSupabaseAdminClient,
   createSupabaseUserClient,
@@ -9,44 +6,24 @@ import {
 } from "@/lib/supabase/server";
 import { validateTeacherAttendance } from "@/lib/validation/attendance";
 
-const DEMO_ATTENDANCE_FILE = path.join(
-  os.tmpdir(),
-  "siakad-pkbm-demo-attendance.json"
-);
-
-async function readDemoAttendance(): Promise<Record<string, unknown>[]> {
-  try {
-    const raw = await fs.readFile(DEMO_ATTENDANCE_FILE, "utf-8");
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as Record<string, unknown>[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-async function writeDemoAttendance(
-  records: Record<string, unknown>[]
-): Promise<void> {
-  try {
-    await fs.writeFile(
-      DEMO_ATTENDANCE_FILE,
-      JSON.stringify(records.slice(0, 100)),
-      "utf-8"
-    );
-  } catch {
-    // Abaikan bila sistem file tidak mengizinkan tulis
-  }
+function toLocalMinuteIso(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
 }
 
 export async function GET(request: Request) {
-  const authHeader = request.headers.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ")
-    ? authHeader.slice(7).trim()
-    : "";
+  if (!isSupabaseServerConfigured()) {
+    return NextResponse.json({ error: "Supabase belum dikonfigurasi." }, { status: 503 });
+  }
 
-  if (!isSupabaseServerConfigured() || !token) {
-    const demoRecords = await readDemoAttendance();
-    return NextResponse.json({ records: demoRecords, mode: "demo" });
+  const authHeader = request.headers.get("authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) {
+    return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
   }
 
   const userClient = createSupabaseUserClient(token);
@@ -55,12 +32,32 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
   }
 
-  const { data, error } = await userClient
-    .from("teacher_attendance")
-    .select("*")
-    .order("recorded_at", { ascending: false })
-    .limit(50);
+  const admin = createSupabaseAdminClient();
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("full_name, role, is_active")
+    .eq("id", userData.user.id)
+    .maybeSingle();
 
+  if (!profile || !profile.is_active) {
+    return NextResponse.json({ error: "Profil tidak aktif." }, { status: 403 });
+  }
+
+  let query = admin
+    .from("teacher_attendance")
+    .select(
+      "id, teacher_id, attendance_type, selfie_data_url, latitude, longitude, accuracy_meters, notes, recorded_at, profiles(full_name)"
+    )
+    .order("recorded_at", { ascending: false })
+    .limit(500);
+
+  if (profile.role === "teacher") {
+    query = query.eq("teacher_id", userData.user.id);
+  } else if (profile.role !== "admin" && profile.role !== "principal") {
+    return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+  }
+
+  const { data, error } = await query;
   if (error) {
     return NextResponse.json(
       { error: "Gagal memuat riwayat presensi guru." },
@@ -68,14 +65,30 @@ export async function GET(request: Request) {
     );
   }
 
-  return NextResponse.json({ records: data || [] });
+  const records = (data ?? []).map((row) => {
+    const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+    return {
+      id: row.id,
+      teacherName: prof?.full_name || profile.full_name || "Guru",
+      attendanceType: row.attendance_type,
+      selfieDataUrl: row.selfie_data_url,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracyMeters: row.accuracy_meters ?? undefined,
+      notes: row.notes || "",
+      recordedAt: toLocalMinuteIso(row.recorded_at),
+    };
+  });
+
+  return NextResponse.json({ records });
 }
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as Record<
-    string,
-    unknown
-  >;
+  if (!isSupabaseServerConfigured()) {
+    return NextResponse.json({ error: "Supabase belum dikonfigurasi." }, { status: 503 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const check = validateTeacherAttendance({
     attendanceType: body.attendanceType as "check_in" | "check_out",
     selfieDataUrl: typeof body.selfieDataUrl === "string" ? body.selfieDataUrl : "",
@@ -91,35 +104,9 @@ export async function POST(request: Request) {
   }
 
   const authHeader = request.headers.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ")
-    ? authHeader.slice(7).trim()
-    : "";
-
-  if (!isSupabaseServerConfigured() || !token) {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const recordedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
-      now.getDate()
-    )}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-
-    const demoRecord = {
-      id: `pres-${Date.now()}`,
-      teacherName:
-        typeof body.teacherName === "string" && body.teacherName.trim()
-          ? body.teacherName.trim()
-          : "Drs. H. Ahmad Fauzi",
-      attendanceType: check.data.attendanceType,
-      selfieDataUrl: check.data.selfieDataUrl,
-      latitude: check.data.latitude,
-      longitude: check.data.longitude,
-      accuracyMeters: check.data.accuracyMeters,
-      notes: check.data.notes || "",
-      recordedAt,
-    };
-
-    const existing = await readDemoAttendance();
-    await writeDemoAttendance([demoRecord, ...existing]);
-    return NextResponse.json({ record: demoRecord, mode: "demo" }, { status: 201 });
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) {
+    return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
   }
 
   const userClient = createSupabaseUserClient(token);
@@ -131,7 +118,7 @@ export async function POST(request: Request) {
   const admin = createSupabaseAdminClient();
   const { data: profile } = await admin
     .from("profiles")
-    .select("role, is_active")
+    .select("full_name, role, is_active")
     .eq("id", userData.user.id)
     .maybeSingle();
 
@@ -146,7 +133,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: inserted, error: insertError } = await userClient
+  const { data: inserted, error: insertError } = await admin
     .from("teacher_attendance")
     .insert({
       teacher_id: userData.user.id,
@@ -160,12 +147,27 @@ export async function POST(request: Request) {
     .select()
     .single();
 
-  if (insertError) {
+  if (insertError || !inserted) {
     return NextResponse.json(
       { error: "Gagal menyimpan presensi guru." },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({ record: inserted }, { status: 201 });
+  return NextResponse.json(
+    {
+      record: {
+        id: inserted.id,
+        teacherName: profile.full_name || "Guru",
+        attendanceType: inserted.attendance_type,
+        selfieDataUrl: inserted.selfie_data_url,
+        latitude: inserted.latitude,
+        longitude: inserted.longitude,
+        accuracyMeters: inserted.accuracy_meters ?? undefined,
+        notes: inserted.notes || "",
+        recordedAt: toLocalMinuteIso(inserted.recorded_at),
+      },
+    },
+    { status: 201 }
+  );
 }

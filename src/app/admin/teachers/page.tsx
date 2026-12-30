@@ -30,7 +30,7 @@ export default function AdminTeachersPage() {
   const [classNames, setClassNames] = useState<string[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null);
   const [newSubject, setNewSubject] = useState("");
-  const [newClassGroup, setNewClassGroup] = useState("");
+  const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newTeacherName, setNewTeacherName] = useState("");
   const [newTeacherNip, setNewTeacherNip] = useState("");
@@ -49,7 +49,6 @@ export default function AdminTeachersPage() {
       setSubjectNames(data.subjectNames);
       setClassNames(data.classNames);
       if (data.subjectNames.length > 0) setNewSubject((prev) => prev || data.subjectNames[0]);
-      if (data.classNames.length > 0) setNewClassGroup((prev) => prev || data.classNames[0]);
     });
   };
 
@@ -124,17 +123,26 @@ export default function AdminTeachersPage() {
     loadTeachers();
   };
 
+  const toggleClassSelection = (clsName: string) => {
+    setSelectedClasses((prev) =>
+      prev.includes(clsName) ? prev.filter((c) => c !== clsName) : [...prev, clsName]
+    );
+  };
+
   const handleAddAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedTeacherId) return;
+    if (!selectedTeacherId || !newSubject || selectedClasses.length === 0) {
+      setActionError("Pilih mata pelajaran dan minimal satu kelas.");
+      return;
+    }
     setActionError(null);
     setActionNotice(null);
 
     const res = await postAdminMasterData({
-      type: "assignment",
+      type: "assignment-batch",
       teacherId: selectedTeacherId,
       subject: newSubject,
-      classGroup: newClassGroup,
+      classGroups: selectedClasses,
     });
     if (!res.ok) {
       setActionError(res.error || "Gagal menyimpan penugasan guru.");
@@ -142,8 +150,10 @@ export default function AdminTeachersPage() {
       return;
     }
 
+    const assignedCount = selectedClasses.length;
     setSelectedTeacherId(null);
-    setActionNotice("Penugasan mengajar berhasil disimpan.");
+    setSelectedClasses([]);
+    setActionNotice(`Berhasil menugaskan ${newSubject} ke ${assignedCount} kelas.`);
     loadTeachers();
   };
 
@@ -235,7 +245,10 @@ export default function AdminTeachersPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setSelectedTeacherId(t.id)}
+                      onClick={() => {
+                        setSelectedClasses([]);
+                        setSelectedTeacherId(t.id);
+                      }}
                       className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -404,15 +417,57 @@ export default function AdminTeachersPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
-                      Kelas / Rombel
-                    </label>
-                    <ScrollSelect
-                      value={newClassGroup}
-                      onChange={setNewClassGroup}
-                      placeholder="Pilih Kelas / Rombel"
-                      options={classNames.map((c) => ({ value: c, label: c }))}
-                    />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase">
+                        Pilih Kelas / Rombel ({selectedClasses.length} dipilih)
+                      </label>
+                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClasses([...classNames])}
+                          className="text-[var(--pk-primary)] hover:underline cursor-pointer"
+                        >
+                          Pilih Semua
+                        </button>
+                        <span className="text-[var(--pk-muted)]">•</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClasses([])}
+                          className="text-[var(--pk-muted)] hover:underline cursor-pointer"
+                        >
+                          Bersihkan
+                        </button>
+                      </div>
+                    </div>
+                    <div className="max-h-52 overflow-y-auto rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] p-2.5 grid grid-cols-2 gap-2">
+                      {classNames.length === 0 ? (
+                        <p className="col-span-2 text-xs text-[var(--pk-muted)] p-2">
+                          Belum ada kelas aktif.
+                        </p>
+                      ) : (
+                        classNames.map((c) => {
+                          const checked = selectedClasses.includes(c);
+                          return (
+                            <label
+                              key={c}
+                              className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                                checked
+                                  ? "border-[var(--pk-primary)] bg-[var(--pk-primary)]/10 text-[var(--pk-primary)]"
+                                  : "border-[var(--pk-border)] bg-[var(--pk-surface)] text-[var(--pk-text)] hover:border-[var(--pk-primary)]/50"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleClassSelection(c)}
+                                className="accent-[var(--pk-primary)] rounded"
+                              />
+                              <span className="truncate">{c}</span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <button

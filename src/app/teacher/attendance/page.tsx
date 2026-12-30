@@ -8,6 +8,7 @@ import {
   validateTeacherAttendance,
   type AttendanceType,
 } from "@/lib/validation/attendance";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   loadTeacherAttendance,
   saveTeacherAttendance,
@@ -47,7 +48,7 @@ export default function TeacherAttendancePage() {
   const teacherName =
     (typeof window !== "undefined" &&
       window.localStorage.getItem("user-name")) ||
-    "Drs. H. Ahmad Fauzi";
+    "Guru";
 
   const detectLocation = () => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
@@ -72,29 +73,33 @@ export default function TeacherAttendancePage() {
   };
 
   useEffect(() => {
-    const local = loadTeacherAttendance();
-    setRecords(local);
     detectLocation();
 
-    fetch("/api/teacher/attendance")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { records?: TeacherAttendanceRecord[] } | null) => {
-        if (json?.records && json.records.length > 0) {
-          const mergedIds = new Set(json.records.map((r) => r.id));
-          const merged = [
-            ...json.records,
-            ...local.filter((r) => !mergedIds.has(r.id)),
-          ];
-          setRecords(merged);
-          saveTeacherAttendance(merged);
-        }
-      })
-      .catch(() => {});
+    let active = true;
+    async function loadPersonalAttendance() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+
+      const res = await fetch("/api/teacher/attendance", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !active) return;
+      const json = (await res.json()) as { records?: TeacherAttendanceRecord[] };
+      if (active && Array.isArray(json.records)) {
+        setRecords(json.records);
+        saveTeacherAttendance(json.records);
+      }
+    }
+    loadPersonalAttendance();
 
     return () => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
+      active = false;
     };
   }, []);
 
@@ -220,9 +225,15 @@ export default function TeacherAttendancePage() {
     };
 
     try {
+      const client = getSupabaseBrowserClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch("/api/teacher/attendance", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           ...check.data,
           teacherName,

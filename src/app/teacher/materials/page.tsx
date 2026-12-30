@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
+import { ScrollSelect } from "@/components/ui/scroll-select";
 import {
   validateMaterialPayload,
   validateAttachmentFile,
@@ -80,6 +82,7 @@ function AttachmentBadgeIcon({ type }: { type: MaterialAttachmentInput["type"] }
 }
 
 export default function TeacherMaterialsPage() {
+  const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
   const [showEditor, setShowEditor] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -103,11 +106,19 @@ export default function TeacherMaterialsPage() {
 
   useEffect(() => {
     setMaterials(loadSharedMaterials());
+    fetchTeacherAssignments().then((rows) => {
+      setAssignedClasses(rows);
+      if (rows.length > 0) {
+        setClassGroup((prev) =>
+          rows.some((r) => r.classGroup === prev) ? prev : rows[0].classGroup
+        );
+      }
+    });
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const qClass = params.get("classGroup");
       const qSubject = params.get("subject");
-      if (qClass && CLASS_GROUPS.includes(qClass)) {
+      if (qClass) {
         setClassGroup(qClass);
         setFilterClassGroup(qClass);
       }
@@ -121,7 +132,10 @@ export default function TeacherMaterialsPage() {
     }
   }, []);
 
-  const subjectOptions = Array.from(new Set(CHAPTER_OPTIONS.map((c) => c.subject)));
+  const teacherClassGroups = Array.from(new Set(assignedClasses.map((c) => c.classGroup)));
+  const teacherSubjects = Array.from(new Set(assignedClasses.map((c) => c.subject)));
+  const classDropdownOptions = teacherClassGroups.length > 0 ? teacherClassGroups : CLASS_GROUPS;
+  const subjectOptions = teacherSubjects.length > 0 ? teacherSubjects : Array.from(new Set(CHAPTER_OPTIONS.map((c) => c.subject)));
   const filteredMaterials = materials.filter((m) => {
     const matchClass = filterClassGroup === "Semua" || m.classGroup === filterClassGroup;
     const matchSubject = filterSubject === "Semua" || m.subject === filterSubject;
@@ -337,7 +351,7 @@ export default function TeacherMaterialsPage() {
                 className="px-3 py-1.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
               >
                 <option value="Semua">Semua Kelas</option>
-                {CLASS_GROUPS.map((cg) => (
+                {classDropdownOptions.map((cg) => (
                   <option key={cg} value={cg}>
                     {cg}
                   </option>
@@ -570,17 +584,12 @@ export default function TeacherMaterialsPage() {
                       <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                         Kelas Tujuan
                       </label>
-                      <select
+                      <ScrollSelect
                         value={classGroup}
-                        onChange={(e) => setClassGroup(e.target.value)}
-                        className="w-full px-3 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
-                      >
-                        {CLASS_GROUPS.map((cg) => (
-                          <option key={cg} value={cg}>
-                            {cg}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setClassGroup}
+                        placeholder="Pilih Kelas Tujuan"
+                        options={classDropdownOptions.map((cg) => ({ value: cg, label: cg }))}
+                      />
                     </div>
                   </div>
 

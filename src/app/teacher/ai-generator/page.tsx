@@ -6,6 +6,8 @@ import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import type { AiFeatureType } from "@/lib/validation/ai";
+import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
+import { ScrollSelect } from "@/components/ui/scroll-select";
 import {
   loadGeminiKeys,
   loadAiLogs,
@@ -73,8 +75,9 @@ export default function TeacherAiGeneratorPage() {
   const [freeAiEnabled, setFreeAiEnabled] = useState(true);
   const [logs, setLogs] = useState<AiGenerationLogRecord[]>([]);
 
-  const [subject, setSubject] = useState("Matematika");
-  const [classGroup, setClassGroup] = useState(CLASS_GROUPS[0]);
+  const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
+  const [subject, setSubject] = useState("");
+  const [classGroup, setClassGroup] = useState("");
   const [topic, setTopic] = useState("");
   const [objectives, setObjectives] = useState("");
   const [questionType, setQuestionType] = useState<
@@ -102,7 +105,24 @@ export default function TeacherAiGeneratorPage() {
     setActiveKeyCount(keys.filter((k) => k.isActive).length);
     setFreeAiEnabled(loadFreeAiEnabled());
     setLogs(loadAiLogs());
+
+    fetchTeacherAssignments().then((rows) => {
+      setAssignedClasses(rows);
+      if (rows.length > 0) {
+        setSubject((prev) => prev || rows[0].subject);
+        setClassGroup((prev) => prev || rows[0].classGroup);
+      }
+    });
   }, []);
+
+  const teacherSubjects = Array.from(new Set(assignedClasses.map((c) => c.subject)));
+  const teacherClassGroups = Array.from(
+    new Set(
+      assignedClasses
+        .filter((c) => !subject || c.subject === subject)
+        .map((c) => c.classGroup)
+    )
+  );
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -463,32 +483,35 @@ export default function TeacherAiGeneratorPage() {
                   <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                     Mata Pelajaran
                   </label>
-                  <select
+                  <ScrollSelect
                     value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
-                  >
-                    <option value="Matematika">Matematika</option>
-                    <option value="Bahasa Indonesia">Bahasa Indonesia</option>
-                    <option value="Ilmu Pengetahuan Sosial">Ilmu Pengetahuan Sosial</option>
-                    <option value="Pendidikan Pancasila">Pendidikan Pancasila</option>
-                  </select>
+                    onChange={(val) => {
+                      setSubject(val);
+                      const matching = assignedClasses.filter((c) => c.subject === val);
+                      if (matching.length > 0 && !matching.some((c) => c.classGroup === classGroup)) {
+                        setClassGroup(matching[0].classGroup);
+                      }
+                    }}
+                    placeholder="Pilih Mata Pelajaran"
+                    options={(teacherSubjects.length > 0 ? teacherSubjects : []).map((s) => ({
+                      value: s,
+                      label: s,
+                    }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                     Kelas Tujuan
                   </label>
-                  <select
+                  <ScrollSelect
                     value={classGroup}
-                    onChange={(e) => setClassGroup(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
-                  >
-                    {CLASS_GROUPS.map((cg) => (
-                      <option key={cg} value={cg}>
-                        {cg}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setClassGroup}
+                    placeholder="Pilih Kelas Tujuan"
+                    options={(teacherClassGroups.length > 0 ? teacherClassGroups : []).map((cg) => ({
+                      value: cg,
+                      label: cg,
+                    }))}
+                  />
                 </div>
               </div>
 

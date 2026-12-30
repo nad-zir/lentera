@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
+import { ScrollSelect } from "@/components/ui/scroll-select";
 import {
   ASSESSMENT_TYPE_LABELS,
   QUESTION_TYPE_LABELS,
@@ -67,6 +69,7 @@ export default function TeacherAssignmentsPage() {
   const [attempts, setAttempts] = useState<AssessmentAttemptRecord[]>([]);
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
   const [reviewAssessmentId, setReviewAssessmentId] = useState<string | null>(null);
 
   // Builder form state
@@ -91,7 +94,19 @@ export default function TeacherAssignmentsPage() {
   useEffect(() => {
     setAssessments(loadSharedAssessments());
     setAttempts(loadAssessmentAttempts());
+    fetchTeacherAssignments().then((rows) => {
+      setAssignedClasses(rows);
+      if (rows.length > 0) {
+        setClassGroup(rows[0].classGroup);
+        setSubject(rows[0].subject);
+      }
+    });
   }, []);
+
+  const teacherClassGroups = Array.from(new Set(assignedClasses.map((c) => c.classGroup)));
+  const teacherSubjects = Array.from(new Set(assignedClasses.map((c) => c.subject)));
+  const classDropdownOptions = teacherClassGroups.length > 0 ? teacherClassGroups : CLASS_GROUPS;
+  const subjectDropdownOptions = teacherSubjects.length > 0 ? teacherSubjects : SUBJECT_OPTIONS;
 
   const openCreateBuilder = () => {
     setEditingId(null);
@@ -99,8 +114,8 @@ export default function TeacherAssignmentsPage() {
     setTitle("");
     setDescription("");
     setAssessmentType("daily");
-    setClassGroup(CLASS_GROUPS[0]);
-    setSubject(SUBJECT_OPTIONS[0]);
+    setClassGroup(classDropdownOptions[0]);
+    setSubject(subjectDropdownOptions[0]);
     setChapterTitle(CHAPTER_OPTIONS[0].title);
     setShuffleQuestions(false);
     setDueAt("2027-01-15T23:59");
@@ -615,33 +630,23 @@ export default function TeacherAssignmentsPage() {
                       <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                         Kelas Target
                       </label>
-                      <select
+                      <ScrollSelect
                         value={classGroup}
-                        onChange={(e) => setClassGroup(e.target.value)}
-                        className="w-full px-3 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
-                      >
-                        {CLASS_GROUPS.map((cg) => (
-                          <option key={cg} value={cg}>
-                            {cg}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setClassGroup}
+                        placeholder="Pilih Kelas Target"
+                        options={classDropdownOptions.map((cg) => ({ value: cg, label: cg }))}
+                      />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                         Mata Pelajaran
                       </label>
-                      <select
+                      <ScrollSelect
                         value={subject}
-                        onChange={(e) => setSubject(e.target.value)}
-                        className="w-full px-3 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
-                      >
-                        {SUBJECT_OPTIONS.map((sub) => (
-                          <option key={sub} value={sub}>
-                            {sub}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setSubject}
+                        placeholder="Pilih Mata Pelajaran"
+                        options={subjectDropdownOptions.map((sub) => ({ value: sub, label: sub }))}
+                      />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">

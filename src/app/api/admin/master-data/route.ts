@@ -550,6 +550,54 @@ export async function POST(request: Request) {
     return NextResponse.json({ id: inserted.id }, { status: 201 });
   }
 
+  if (type === "assignment-batch") {
+    const teacherProfileId = typeof body.teacherId === "string" ? body.teacherId : "";
+    const subjectName = typeof body.subject === "string" ? body.subject.trim() : "";
+    const classGroupsInput = Array.isArray(body.classGroups)
+      ? body.classGroups.filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+      : [];
+
+    if (!teacherProfileId || !subjectName || classGroupsInput.length === 0) {
+      return NextResponse.json(
+        { error: "Guru, mapel, dan minimal 1 kelas wajib dipilih." },
+        { status: 400 }
+      );
+    }
+
+    const [{ data: tp }, { data: subj }, { data: cgs }, { data: ay }] = await Promise.all([
+      admin.from("teacher_profiles").select("id, profile_id").eq("id", teacherProfileId).maybeSingle(),
+      admin.from("subjects").select("id").eq("name", subjectName).limit(1).maybeSingle(),
+      admin.from("class_groups").select("id, name").in("name", classGroupsInput),
+      admin.from("academic_years").select("id").eq("is_active", true).limit(1).maybeSingle(),
+    ]);
+
+    if (!tp) return NextResponse.json({ error: "Data guru tidak ditemukan." }, { status: 404 });
+    if (!tp.profile_id) {
+      return NextResponse.json(
+        { error: "Guru ini belum mendaftar/aktivasi email akun. Minta guru daftar terlebih dahulu agar penugasan tersimpan ke akunnya." },
+        { status: 400 }
+      );
+    }
+    if (!subj || !cgs || cgs.length === 0 || !ay) {
+      return NextResponse.json({ error: "Mapel, kelas, atau tahun ajaran aktif tidak ditemukan." }, { status: 400 });
+    }
+
+    const rowsToUpsert = cgs.map((cg) => ({
+      teacher_id: tp.profile_id,
+      subject_id: subj.id,
+      class_group_id: cg.id,
+      academic_year_id: ay.id,
+      is_active: true,
+    }));
+
+    const { error } = await admin.from("teaching_assignments").upsert(rowsToUpsert, {
+      onConflict: "teacher_id,subject_id,class_group_id,academic_year_id",
+    });
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ count: rowsToUpsert.length }, { status: 201 });
+  }
+
   if (type === "assignment") {
     const teacherProfileId = typeof body.teacherId === "string" ? body.teacherId : "";
     const subjectName = typeof body.subject === "string" ? body.subject.trim() : "";
