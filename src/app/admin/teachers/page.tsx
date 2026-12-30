@@ -8,8 +8,10 @@ import {
   fetchAdminMasterData,
   postAdminMasterData,
   deleteAdminMasterData,
+  parseCsvRecords,
+  downloadCsvFile,
 } from "@/lib/supabase/admin-fetch";
-import { BookOpen, Plus, Trash2 } from "lucide-react";
+import { BookOpen, Plus, Trash2, Download, Upload } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
 
@@ -31,6 +33,7 @@ export default function AdminTeachersPage() {
   const [newTeacherNip, setNewTeacherNip] = useState("");
   const [newTeacherRole, setNewTeacherRole] = useState<"teacher" | "principal">("teacher");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const loadTeachers = () => {
     fetchAdminMasterData<{
@@ -65,6 +68,44 @@ export default function AdminTeachersPage() {
     setNewTeacherName("");
     setNewTeacherNip("");
     setShowAddModal(false);
+    setActionNotice("Data guru berhasil ditambahkan.");
+    loadTeachers();
+  };
+
+  const handleExportCsv = () => {
+    downloadCsvFile(
+      "data-guru-pkbm.csv",
+      ["NIP", "Nama Lengkap", "Email / Status"],
+      teachers.map((t) => [t.employeeNumber, t.fullName, t.email])
+    );
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setActionError(null);
+    setActionNotice(null);
+
+    const text = await file.text();
+    const records = parseCsvRecords(text);
+    const rows = records
+      .filter((r) => (r["peran"] || "").toLowerCase() !== "admin")
+      .map((r) => ({
+        fullName: r["nama lengkap"] || r["nama"] || r["fullname"] || "",
+        employeeNumber: r["nip"] || r["nuptk"] || r["employee_number"] || "",
+        role: r["peran"] || r["role"] || "teacher",
+        title: r["gelar"] || r["title"] || "",
+      }));
+
+    const res = await postAdminMasterData({ type: "import-teachers", rows });
+    if (!res.ok) {
+      setActionError(res.error || "Gagal mengimpor data guru.");
+      return;
+    }
+    setActionNotice(
+      `Impor selesai: ${res.imported ?? 0} guru berhasil ditambahkan${res.failed ? `, ${res.failed} dilewati` : ""}.`
+    );
     loadTeachers();
   };
 
@@ -124,18 +165,44 @@ export default function AdminTeachersPage() {
                 Satu guru dapat ditugaskan ke beberapa mata pelajaran dan rombongan belajar.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setActionError(null);
-                setShowAddModal(true);
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah Guru
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] font-bold text-xs hover:border-[var(--pk-primary)] cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-[var(--pk-primary)]" />
+                Ekspor CSV
+              </button>
+              <label className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] font-bold text-xs hover:border-[var(--pk-primary)] cursor-pointer">
+                <Upload className="w-4 h-4 text-[var(--pk-primary)]" />
+                Impor CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handleImportCsv}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setActionError(null);
+                  setShowAddModal(true);
+                }}
+                className="flex items-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Guru
+              </button>
+            </div>
           </div>
+
+          {actionNotice && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+              {actionNotice}
+            </div>
+          )}
 
           {actionError && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">

@@ -197,6 +197,8 @@ export async function GET(request: Request) {
         id: row.id,
         studentNumber: row.student_number || "-",
         fullName: prof?.full_name || row.full_name || "Siswa",
+        gender: (row.gender as "L" | "P" | null) ?? null,
+        birthDate: row.birth_date || "",
         classGroup: className,
         isActive: row.profile_id ? (prof?.is_active ?? true) : false,
         history: [
@@ -446,7 +448,194 @@ export async function POST(request: Request) {
     return NextResponse.json({ id: userId }, { status: 201 });
   }
 
+  if (type === "import-students") {
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (rows.length === 0) {
+      return NextResponse.json({ error: "Data impor siswa kosong." }, { status: 400 });
+    }
+
+    const { data: allClasses } = await admin.from("class_groups").select("id, name");
+    const classIdByName = new Map(
+      (allClasses ?? []).map((c) => [c.name.trim().toLowerCase(), c.id])
+    );
+
+    let imported = 0;
+    let failed = 0;
+    for (const raw of rows) {
+      if (!raw || typeof raw !== "object") {
+        failed++;
+        continue;
+      }
+      const r = raw as Record<string, unknown>;
+      const fullName = typeof r.fullName === "string" ? r.fullName.replace(/^'+/, "").trim() : "";
+      if (fullName.length < 2) {
+        failed++;
+        continue;
+      }
+      const rawNisn = typeof r.studentNumber === "string" ? r.studentNumber.replace(/\.0+$/, "").trim() : "";
+      const studentNumber = rawNisn && rawNisn !== "-" ? rawNisn : null;
+      const gender = r.gender === "L" || r.gender === "P" ? r.gender : null;
+      const birthDate =
+        typeof r.birthDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.birthDate.trim())
+          ? r.birthDate.trim()
+          : null;
+      const className = typeof r.classGroup === "string" ? r.classGroup.trim().toLowerCase() : "";
+      const classGroupId = classIdByName.get(className) ?? null;
+
+      const { error } = await admin.from("student_profiles").insert({
+        profile_id: null,
+        full_name: fullName,
+        student_number: studentNumber,
+        gender,
+        birth_date: birthDate,
+        class_group_id: classGroupId,
+      });
+
+      if (error && studentNumber) {
+        const { error: retryErr } = await admin.from("student_profiles").insert({
+          profile_id: null,
+          full_name: fullName,
+          student_number: null,
+          gender,
+          birth_date: birthDate,
+          class_group_id: classGroupId,
+        });
+        if (retryErr) failed++;
+        else imported++;
+      } else if (error) {
+        failed++;
+      } else {
+        imported++;
+      }
+    }
+
+    return NextResponse.json({ imported, failed }, { status: 201 });
+  }
+
+  if (type === "import-teachers") {
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (rows.length === 0) {
+      return NextResponse.json({ error: "Data impor guru kosong." }, { status: 400 });
+    }
+
+    let imported = 0;
+    let failed = 0;
+    for (const raw of rows) {
+      if (!raw || typeof raw !== "object") {
+        failed++;
+        continue;
+      }
+      const r = raw as Record<string, unknown>;
+      const rawName = typeof r.fullName === "string" ? r.fullName.trim() : "";
+      const title = typeof r.title === "string" ? r.title.trim() : "";
+      const fullName = title && !rawName.includes(title) ? `${rawName}, ${title}` : rawName;
+      if (fullName.length < 2) {
+        failed++;
+        continue;
+      }
+      const rawNip = typeof r.employeeNumber === "string" ? r.employeeNumber.trim() : "";
+      const employeeNumber = rawNip && rawNip !== "-" ? rawNip : null;
+      const roleStr = typeof r.role === "string" ? r.role.toLowerCase() : "";
+      const role = roleStr.includes("kepala") || roleStr === "principal" ? "principal" : "teacher";
+
+      const { error } = await admin.from("teacher_profiles").insert({
+        profile_id: null,
+        full_name: fullName,
+        employee_number: employeeNumber,
+        role,
+        title: title || null,
+      });
+      if (error) failed++;
+      else imported++;
+    }
+
+    return NextResponse.json({ imported, failed }, { status: 201 });
+  }
+
   return NextResponse.json({ error: "Tipe data tidak dikenal." }, { status: 400 });
+}
+
+export async function PATCH(request: Request) {
+  const auth = await requireAdminOrPrincipal(request);
+  if (auth.error) return auth.error;
+  if (auth.role !== "admin") {
+    return NextResponse.json(
+      { error: "Hanya admin yang dapat mengubah data." },
+      { status: 403 }
+    );
+  }
+
+  const admin = auth.admin;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+  }
+
+  if (body.type === "student") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+    const rawNisn = typeof body.studentNumber === "string" ? body.studentNumber.trim() : "";
+    const studentNumber = rawNisn && rawNisn !== "-" ? rawNisn : null;
+    const gender = body.gender === "L" || body.gender === "P" ? body.gender : null;
+    const birthDate =
+      typeof body.birthDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.birthDate.trim())
+        ? body.birthDate.trim()
+        : null;
+    const className = typeof body.classGroup === "string" ? body.classGroup.trim() : "";
+
+    if (!id || fullName.length < 2) {
+      return NextResponse.json({ error: "ID dan nama siswa wajib valid." }, { status: 400 });
+    }
+
+    let classGroupId: string | null = null;
+    if (className && className !== "Belum ditempatkan") {
+      const { data: cg } = await admin
+        .from("class_groups")
+        .select("id")
+        .eq("name", className)
+        .limit(1)
+        .maybeSingle();
+      classGroupId = cg?.id ?? null;
+    }
+
+    const { data: existing, error: findErr } = await admin
+      .from("student_profiles")
+      .select("profile_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (findErr || !existing) {
+      return NextResponse.json({ error: "Data siswa tidak ditemukan." }, { status: 404 });
+    }
+
+    const { error: updErr } = await admin
+      .from("student_profiles")
+      .update({
+        full_name: fullName,
+        student_number: studentNumber,
+        gender,
+        birth_date: birthDate,
+        class_group_id: classGroupId,
+      })
+      .eq("id", id);
+
+    if (updErr) {
+      return NextResponse.json({ error: updErr.message }, { status: 400 });
+    }
+
+    if (existing.profile_id) {
+      await admin
+        .from("profiles")
+        .update({ full_name: fullName })
+        .eq("id", existing.profile_id);
+    }
+
+    return NextResponse.json({ updated: true });
+  }
+
+  return NextResponse.json({ error: "Tipe pembaruan tidak dikenal." }, { status: 400 });
 }
 
 export async function DELETE(request: Request) {
