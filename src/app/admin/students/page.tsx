@@ -13,6 +13,7 @@ import {
   downloadCsvFile,
 } from "@/lib/supabase/admin-fetch";
 import { Users, ArrowRightLeft, Search, Plus, Trash2, Pencil, Download, Upload } from "lucide-react";
+import { ScrollSelect } from "@/components/ui/scroll-select";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
 
@@ -434,17 +435,12 @@ export default function AdminStudentsPage() {
                       <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                         Kelas / Rombel
                       </label>
-                      <select
+                      <ScrollSelect
                         value={newClass}
-                        onChange={(e) => setNewClass(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
-                      >
-                        {classNames.map((cn) => (
-                          <option key={cn} value={cn}>
-                            {cn}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setNewClass}
+                        placeholder="Pilih Kelas"
+                        options={classNames.map((cn) => ({ value: cn, label: cn }))}
+                      />
                     </div>
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
@@ -533,17 +529,12 @@ export default function AdminStudentsPage() {
                       <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                         Kelas / Rombel
                       </label>
-                      <select
+                      <ScrollSelect
                         value={editClass}
-                        onChange={(e) => setEditClass(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
-                      >
-                        {classNames.map((cn) => (
-                          <option key={cn} value={cn}>
-                            {cn}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setEditClass}
+                        placeholder="Pilih Kelas"
+                        options={classNames.map((cn) => ({ value: cn, label: cn }))}
+                      />
                     </div>
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
@@ -585,17 +576,12 @@ export default function AdminStudentsPage() {
                     <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                       Rombel Tujuan
                     </label>
-                    <select
+                    <ScrollSelect
                       value={targetClass}
-                      onChange={(e) => setTargetClass(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
-                    >
-                      {classNames.map((cn) => (
-                        <option key={cn} value={cn}>
-                          {cn}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setTargetClass}
+                      placeholder="Pilih Rombel Tujuan"
+                      options={classNames.map((cn) => ({ value: cn, label: cn }))}
+                    />
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <button

@@ -11,7 +11,8 @@ import {
   parseCsvRecords,
   downloadCsvFile,
 } from "@/lib/supabase/admin-fetch";
-import { BookOpen, Plus, Trash2, Download, Upload } from "lucide-react";
+import { BookOpen, Plus, Trash2, Download, Upload, X } from "lucide-react";
+import { ScrollSelect } from "@/components/ui/scroll-select";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
 
@@ -250,29 +251,57 @@ export default function AdminTeachersPage() {
                   </div>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <p className="text-[11px] font-bold text-[var(--pk-muted)] uppercase">
                     Penugasan Aktif ({t.assignments.length})
                   </p>
-                  {t.assignments.map((a) => (
-                    <div
-                      key={a.id}
-                      className="flex items-center justify-between p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] text-xs"
-                    >
-                      <div>
-                        <span className="font-bold text-[var(--pk-text)]">{a.subject}</span>
-                        <span className="text-[var(--pk-muted)]"> • {a.classGroup}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeAssignment(t.id, a.id)}
-                        className="p-1 text-[var(--pk-muted)] hover:text-red-500 cursor-pointer"
-                        title="Hapus penugasan"
+                  {t.assignments.length === 0 ? (
+                    <p className="text-xs text-[var(--pk-muted)] italic">
+                      Belum ada mapel yang diampu.
+                    </p>
+                  ) : (
+                    Object.entries(
+                      t.assignments.reduce<
+                        Record<string, { id: string; classGroup: string }[]>
+                      >((acc, a) => {
+                        if (!acc[a.subject]) acc[a.subject] = [];
+                        acc[a.subject].push({ id: a.id, classGroup: a.classGroup });
+                        return acc;
+                      }, {})
+                    ).map(([subject, items]) => (
+                      <div
+                        key={subject}
+                        className="p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] space-y-2"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-[var(--pk-text)]">
+                            {subject}
+                          </span>
+                          <span className="text-[11px] font-semibold text-[var(--pk-muted)]">
+                            {items.length} kelas
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {items.map((item) => (
+                            <span
+                              key={item.id}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--pk-surface)] border border-[var(--pk-border)] text-[11px] font-semibold text-[var(--pk-text)]"
+                            >
+                              {item.classGroup}
+                              <button
+                                type="button"
+                                onClick={() => removeAssignment(t.id, item.id)}
+                                className="text-[var(--pk-muted)] hover:text-red-500 cursor-pointer"
+                                title={`Hapus ${subject} - ${item.classGroup}`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             ))}
@@ -366,41 +395,23 @@ export default function AdminTeachersPage() {
                     <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                       Mata Pelajaran
                     </label>
-                    <select
+                    <ScrollSelect
                       value={newSubject}
-                      onChange={(e) => setNewSubject(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
-                    >
-                      {subjectNames.length === 0 ? (
-                        <option value="">Belum ada mata pelajaran aktif</option>
-                      ) : (
-                        subjectNames.map((subj) => (
-                          <option key={subj} value={subj}>
-                            {subj}
-                          </option>
-                        ))
-                      )}
-                    </select>
+                      onChange={setNewSubject}
+                      placeholder="Pilih Mata Pelajaran"
+                      options={subjectNames.map((s) => ({ value: s, label: s }))}
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
                       Kelas / Rombel
                     </label>
-                    <select
+                    <ScrollSelect
                       value={newClassGroup}
-                      onChange={(e) => setNewClassGroup(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
-                    >
-                      {classNames.length === 0 ? (
-                        <option value="">Belum ada kelas aktif</option>
-                      ) : (
-                        classNames.map((cls) => (
-                          <option key={cls} value={cls}>
-                            {cls}
-                          </option>
-                        ))
-                      )}
-                    </select>
+                      onChange={setNewClassGroup}
+                      placeholder="Pilih Kelas / Rombel"
+                      options={classNames.map((c) => ({ value: c, label: c }))}
+                    />
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <button
