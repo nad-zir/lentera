@@ -166,68 +166,37 @@ function buildDefaultStructuredQuestions(
 
 function buildGeminiPrompt(req: AiGenerateRequestInput): string {
   if (req.featureType === "material_draft") {
-    return `# INSTRUKSI KHUSUS CONTENT GENERATOR
+    return `Buat materi pembelajaran berdasarkan seluruh parameter yang diberikan.
 
-## TUGAS UTAMA
-Hasilkan ISI MATERI AJAR yang lengkap, mendalam, sistematis, akurat, dan mudah dipahami peserta didik berdasarkan input guru.
+Hasilkan konten pembelajaran yang menyerupai buku pelajaran digital, bukan kerangka pembelajaran, RPP, atau panduan mengajar.
 
-Aplikasi sudah menyediakan identitas dokumen secara otomatis. Oleh karena itu, AI HANYA menghasilkan konten isi materi.
-
-## INPUT
+PARAMETER INPUT:
 - Mata Pelajaran: ${req.subject}
-- Kelas: ${req.classGroup || "-"}
-- Judul BAB/Topik: ${req.topic}
-- Tujuan Pembelajaran: ${req.objectives || "-"}
+- Kelas / Paket: ${req.classGroup || "Umum"}
+- Topik / Judul BAB: ${req.topic}
+- Tujuan Pembelajaran (TP): ${req.objectives || "-"}
+- Sertakan Ilustrasi Visual: ${req.includeIllustration !== false ? "Ya" : "Tidak"}
 
-## LARANGAN
-JANGAN menghasilkan:
-- Identitas mata pelajaran.
-- Nama sekolah atau lembaga.
-- Nama guru.
-- Kelas atau semester.
-- Judul dokumen atau halaman sampul.
-- Tujuan pembelajaran dalam bentuk identitas dokumen.
-- Modul ajar, RPP, atau alur pembelajaran.
-- Langkah-langkah kegiatan mengajar guru.
-- Format administrasi pembelajaran.
+KETENTUAN:
+1. Langsung mulai dari isi materi tanpa judul utama, nama mata pelajaran, atau identitas kelas karena informasi tersebut sudah tersedia pada halaman aplikasi.
+2. Sesuaikan kedalaman pembahasan dengan jenjang pendidikan, kelas (${req.classGroup || "PKBM"}), dan tingkat materi.
+3. Gunakan subjudul (format ## dan ###) untuk membagi pembahasan menjadi bagian-bagian yang sistematis.
+4. Setiap subbab harus memiliki penjelasan berupa paragraf yang substantif, lengkap, dan mudah dipahami.
+5. Jangan hanya memberikan definisi dan daftar poin. Jelaskan konsep, karakteristik, proses, hubungan sebab-akibat, serta contoh sesuai kebutuhan topik.
+6. Gunakan contoh nyata yang dekat dengan kehidupan peserta didik di Indonesia.
+7. ${
+      req.includeIllustration !== false
+        ? "Tambahkan penanda deskripsi ilustrasi visual yang relevan di bagian pembahasan yang sesuai dengan format `[Ilustrasi: <penjelasan singkat gambar/diagram yang relevan>]`."
+        : "Jangan menyertakan ilustrasi visual."
+    }
+8. Jangan membuat ilustrasi yang hanya bersifat dekoratif.
+9. Pastikan pembahasan sesuai dengan Tujuan Pembelajaran (TP) dan cakupan materi yang diberikan.
+10. Hindari pembahasan di luar topik, pengulangan, dan informasi yang tidak memiliki dasar yang jelas.
+11. Akhiri dengan subjudul ## Rangkuman Inti Materi yang merangkum poin-poin utama pembahasan.
+12. Jangan membuat soal latihan, kuis, tugas, atau instruksi aktivitas pembelajaran.
 
-Jangan mengulang informasi input di bagian isi.
-
-## STRUKTUR KONTEN
-Susun isi materi secara fleksibel sesuai karakteristik topik:
-1. Pengantar materi yang kontekstual.
-2. Pembahasan konsep dasar.
-3. Pembahasan setiap subtopik secara mendalam.
-4. Penjelasan karakteristik, proses, mekanisme, atau hubungan antarkonsep sesuai kebutuhan.
-5. Contoh konkret dan penerapannya.
-6. Tabel, perbandingan, atau ilustrasi jika relevan.
-7. Studi kasus atau fenomena kontekstual jika relevan.
-8. Rangkuman materi.
-9. Glosarium istilah penting.
-
-Tidak harus memaksakan semua bagian jika tidak relevan. Prioritaskan kelengkapan pembahasan inti.
-
-## STANDAR PENULISAN
-- Tulis materi secara substantif, bukan sekadar kerangka.
-- Setiap subtopik harus memiliki penjelasan yang cukup.
-- Gunakan paragraf penjelasan yang runtut.
-- Gunakan bahasa sesuai jenjang peserta didik.
-- Jelaskan istilah ilmiah atau istilah khusus.
-- Sertakan contoh nyata.
-- Hubungkan konsep yang saling berkaitan.
-- Hindari pengulangan.
-- Hindari kalimat kosong yang tidak memberikan informasi.
-- Jangan mengganti penjelasan materi dengan instruksi berdiskusi atau bertanya kepada guru.
-- Jangan mengarang fakta atau referensi.
-
-## KETENTUAN OUTPUT
-Keluarkan hanya isi materi dalam format terstruktur yang dapat diproses aplikasi.
-Gunakan heading dan subheading secara hierarkis.
-Jangan sertakan identitas dokumen karena sudah disediakan aplikasi.
-Materi harus benar-benar bisa dibaca dan dipelajari siswa secara mandiri, dengan guru sebagai pendamping.
-
-PRINSIP UTAMA:
-AI bertugas sebagai PENULIS MATERI AJAR, bukan PENYUSUN RENCANA PEMBELAJARAN.`;
+OUTPUT:
+Hanya isi materi pembelajaran yang siap dibaca peserta didik. Gunakan format teks terstruktur dengan subjudul (## / ###), paragraf yang utuh, serta daftar poin seperlunya.`;
   }
 
   if (req.featureType === "illustration") {
@@ -373,6 +342,35 @@ function buildDemoDraft(req: AiGenerateRequestInput): {
 
 function getEnvKeyCandidates(): KeyCandidate[] {
   const candidates: KeyCandidate[] = [];
+
+  // 1. Dukungan AI_PROVIDER / AI_API_KEY / AI_BASE_URL / AI_MODEL (OpenAI-compatible / FreeAI / Gemini)
+  const aiApiKey = (process.env.AI_API_KEY || "").trim();
+  const aiBaseUrl = (process.env.AI_BASE_URL || "").trim().replace(/\/+$/, "");
+  const aiModel = (process.env.AI_MODEL || "gemini-2.5-flash").trim();
+  const rawAiProvider = (process.env.AI_PROVIDER || "").trim().toLowerCase();
+
+  if (aiApiKey) {
+    const mappedProvider: AiProviderType =
+      rawAiProvider === "google-gemini" || rawAiProvider === "gemini"
+        ? "google-gemini"
+        : rawAiProvider === "free-ai"
+        ? "free-ai"
+        : "openai-compatible";
+
+    candidates.push({
+      label: "Env AI_API_KEY",
+      provider: mappedProvider,
+      apiKey: aiApiKey,
+      baseUrl:
+        aiBaseUrl ||
+        (mappedProvider === "google-gemini"
+          ? DEFAULT_GEMINI_BASE_URL
+          : "https://api.openai.com/v1"),
+      modelName: aiModel,
+    });
+  }
+
+  // 2. Dukungan GEMINI_API_KEYS / GEMINI_API_KEY
   const baseUrl = (process.env.GEMINI_BASE_URL || DEFAULT_GEMINI_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
@@ -496,7 +494,7 @@ async function callProviderWithFallback(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.5, maxOutputTokens: 1400 },
+          generationConfig: { temperature: 0.5, maxOutputTokens: 4096 },
         }),
       });
 
@@ -590,6 +588,7 @@ export async function POST(request: Request) {
     classGroup: typeof body.classGroup === "string" ? body.classGroup : "",
     topic: typeof body.topic === "string" ? body.topic : "",
     objectives: typeof body.objectives === "string" ? body.objectives : "",
+    includeIllustration: body.includeIllustration !== false,
     questionType:
       typeof body.questionType === "string"
         ? (body.questionType as AiGenerateRequestInput["questionType"])
@@ -675,7 +674,8 @@ export async function POST(request: Request) {
 
   const imageDataUrl =
     check.data.featureType === "illustration" ||
-    check.data.featureType === "material_draft"
+    (check.data.featureType === "material_draft" &&
+      check.data.includeIllustration !== false)
       ? buildEducationalSvgDataUrl(check.data)
       : undefined;
 

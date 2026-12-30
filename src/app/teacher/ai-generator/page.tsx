@@ -86,6 +86,7 @@ export default function TeacherAiGeneratorPage() {
   const [classGroup, setClassGroup] = useState("");
   const [topic, setTopic] = useState("");
   const [objectives, setObjectives] = useState("");
+  const [includeIllustration, setIncludeIllustration] = useState(true);
   const [questionType, setQuestionType] = useState<
     "multiple_choice" | "short_answer" | "essay" | "custom"
   >("multiple_choice");
@@ -171,6 +172,7 @@ export default function TeacherAiGeneratorPage() {
           classGroup,
           topic,
           objectives,
+          includeIllustration,
           questionType,
           questionCount,
           rubric,
@@ -228,14 +230,53 @@ export default function TeacherAiGeneratorPage() {
   };
 
   const buildWordDocDataUrl = (titleText: string, bodyText: string, imgUrl?: string): string => {
-    const escapedBody = bodyText
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\n/g, "<br/>");
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title></head><body style="font-family:Calibri,Arial,sans-serif;line-height:1.6;padding:24px;"><h1>${titleText}</h1>${
-      imgUrl ? `<p><img src="${imgUrl}" style="max-width:100%;height:auto;" alt="Ilustrasi"/></p>` : ""
-    }<div>${escapedBody}</div></body></html>`;
+    const esc = (s: string) =>
+      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const formatInline = (s: string) =>
+      esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+
+    const lines = bodyText.split(/\r?\n/);
+    const htmlBlocks: string[] = [];
+    let inList = false;
+
+    const closeList = () => {
+      if (inList) {
+        htmlBlocks.push("</ul>");
+        inList = false;
+      }
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        closeList();
+        continue;
+      }
+      if (line.startsWith("### ")) {
+        closeList();
+        htmlBlocks.push(`<h3 style="color:#065f46;margin-top:16px;margin-bottom:6px;font-size:14pt;">${formatInline(line.slice(4))}</h3>`);
+      } else if (line.startsWith("## ")) {
+        closeList();
+        htmlBlocks.push(`<h2 style="color:#064e3b;border-bottom:1px solid #d1fae5;padding-bottom:4px;margin-top:20px;margin-bottom:8px;font-size:16pt;">${formatInline(line.slice(3))}</h2>`);
+      } else if (line.startsWith("# ")) {
+        closeList();
+        htmlBlocks.push(`<h2 style="color:#064e3b;margin-top:20px;margin-bottom:8px;font-size:16pt;">${formatInline(line.slice(2))}</h2>`);
+      } else if (/^[-*•]\s+/.test(line)) {
+        if (!inList) {
+          htmlBlocks.push(`<ul style="margin:8px 0 12px 20px;">`);
+          inList = true;
+        }
+        htmlBlocks.push(`<li style="margin-bottom:4px;">${formatInline(line.replace(/^[-*•]\s+/, ""))}</li>`);
+      } else {
+        closeList();
+        htmlBlocks.push(`<p style="margin:0 0 10px 0;text-align:justify;">${formatInline(line)}</p>`);
+      }
+    }
+    closeList();
+
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(titleText)}</title></head><body style="font-family:Calibri,Arial,sans-serif;font-size:11.5pt;color:#1e293b;line-height:1.65;padding:28px;">${
+      imgUrl ? `<p style="margin-bottom:18px;"><img src="${imgUrl}" width="560" style="width:100%;max-width:560px;height:auto;border-radius:10px;" alt="Ilustrasi Materi"/></p>` : ""
+    }<div>${htmlBlocks.join("\n")}</div></body></html>`;
     return `data:application/msword;charset=utf-8,${encodeURIComponent(html)}`;
   };
 
@@ -579,6 +620,18 @@ export default function TeacherAiGeneratorPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs"
                   />
                 </div>
+              )}
+
+              {activeTab === "material_draft" && (
+                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--pk-text)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeIllustration}
+                    onChange={(e) => setIncludeIllustration(e.target.checked)}
+                    className="accent-[var(--pk-primary)] rounded"
+                  />
+                  <span>Sertakan ilustrasi visual yang relevan</span>
+                </label>
               )}
 
               {activeTab === "questions" && (

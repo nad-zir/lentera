@@ -160,6 +160,7 @@ export interface AiGenerateRequestInput {
   classGroup?: string;
   topic: string;
   objectives?: string;
+  includeIllustration?: boolean;
   questionType?: "multiple_choice" | "short_answer" | "essay" | "custom";
   questionCount?: number;
   rubric?: string;
@@ -207,6 +208,7 @@ export function validateAiGenerateRequest(
       classGroup: input.classGroup ? input.classGroup.trim() : "",
       topic: sanitizeTextForAi(topic),
       objectives: input.objectives ? sanitizeTextForAi(input.objectives.trim()) : "",
+      includeIllustration: input.includeIllustration !== false,
       questionType: input.questionType || "multiple_choice",
       questionCount: Math.max(1, Math.min(10, Number(input.questionCount ?? 3))),
       rubric: input.rubric ? sanitizeTextForAi(input.rubric.trim()) : "",
