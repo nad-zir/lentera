@@ -290,6 +290,27 @@ export async function GET(request: Request) {
     });
   }
 
+  if (scope === "subjects") {
+    const { data: subjectsData, error: subjectsErr } = await admin
+      .from("subjects")
+      .select("id, code, name, description, is_active")
+      .order("name", { ascending: true });
+
+    if (subjectsErr) {
+      return NextResponse.json({ error: subjectsErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      subjects: (subjectsData ?? []).map((s) => ({
+        id: s.id,
+        code: s.code,
+        name: s.name,
+        description: s.description || "",
+        isActive: s.is_active,
+      })),
+    });
+  }
+
   if (scope === "users") {
     const { data: usersData, error: usersErr } = await admin
       .from("profiles")
@@ -446,6 +467,27 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ id: userId }, { status: 201 });
+  }
+
+  if (type === "subject") {
+    const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const description = typeof body.description === "string" ? body.description.trim() || null : null;
+
+    if (!code || name.length < 2) {
+      return NextResponse.json({ error: "Kode dan nama mata pelajaran wajib diisi." }, { status: 400 });
+    }
+
+    const { data: inserted, error } = await admin
+      .from("subjects")
+      .insert({ code, name, description, is_active: true })
+      .select("id")
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    return NextResponse.json({ id: inserted.id }, { status: 201 });
   }
 
   if (type === "import-students") {
@@ -635,6 +677,31 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ updated: true });
   }
 
+  if (body.type === "subject") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const updates: Record<string, unknown> = {};
+    if (typeof body.code === "string" && body.code.trim()) {
+      updates.code = body.code.trim().toUpperCase();
+    }
+    if (typeof body.name === "string" && body.name.trim()) {
+      updates.name = body.name.trim();
+    }
+    if (typeof body.description === "string") {
+      updates.description = body.description.trim() || null;
+    }
+    if (typeof body.isActive === "boolean") {
+      updates.is_active = body.isActive;
+    }
+
+    if (!id || Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "Data pembaruan mapel tidak valid." }, { status: 400 });
+    }
+
+    const { error } = await admin.from("subjects").update(updates).eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ updated: true });
+  }
+
   return NextResponse.json({ error: "Tipe pembaruan tidak dikenal." }, { status: 400 });
 }
 
@@ -661,6 +728,12 @@ export async function DELETE(request: Request) {
 
   if (type === "teacher" && id) {
     const { error } = await admin.from("teacher_profiles").delete().eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ deleted: 1 });
+  }
+
+  if (type === "subject" && id) {
+    const { error } = await admin.from("subjects").delete().eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ deleted: 1 });
   }

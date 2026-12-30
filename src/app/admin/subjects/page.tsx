@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import {
+  fetchAdminMasterData,
+  postAdminMasterData,
+  patchAdminMasterData,
+  deleteAdminMasterData,
+} from "@/lib/supabase/admin-fetch";
 import { BookOpen, Plus, Trash2, CheckCircle, Pencil } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
@@ -17,15 +23,17 @@ interface Subject {
 }
 
 export default function AdminSubjectsPage() {
-  const [subjects, setSubjects] = useState<Subject[]>([
-    { id: "1", code: "MTK", name: "Matematika", description: "Mata pelajaran dasar untuk semua paket dan jenjang.", isActive: true },
-    { id: "2", code: "IND", name: "Bahasa Indonesia", description: "Mata pelajaran kebahasaan dan keterampilan berbahasa.", isActive: true },
-    { id: "3", code: "IPA", name: "Ilmu Pengetahuan Alam", description: "Mempelajari fenomena alam dan dasar-dasar sains.", isActive: true },
-    { id: "4", code: "IPS", name: "Ilmu Pengetahuan Sosial", description: "Mempelajari masyarakat, sejarah, dan geografi.", isActive: true },
-    { id: "5", code: "PPKn", name: "Pendidikan Pancasila", description: "Membentuk karakter dan nilai kebangsaan.", isActive: true },
-    { id: "6", code: "BAING", name: "Bahasa Inggris", description: "Mata pelajaran bahasa asing dan komunikasi global.", isActive: true },
-    { id: "7", code: "KIPAK", name: "Kewirausahaan & PKP", description: "Keterampilan hidup, kepramukaan, dan usaha mandiri.", isActive: false },
-  ]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+
+  const loadSubjects = () => {
+    fetchAdminMasterData<{ subjects: Subject[] }>("subjects").then((data) => {
+      if (data?.subjects) setSubjects(data.subjects);
+    });
+  };
+
+  useEffect(() => {
+    loadSubjects();
+  }, []);
 
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -52,7 +60,7 @@ export default function AdminSubjectsPage() {
     setShowModal(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     const normalizedCode = newCode.trim().toUpperCase();
@@ -68,43 +76,50 @@ export default function AdminSubjectsPage() {
     }
 
     if (editingId) {
-      setSubjects(
-        subjects.map((s) =>
-          s.id === editingId
-            ? {
-                ...s,
-                code: normalizedCode,
-                name: normalizedName,
-                description: newDesc.trim(),
-              }
-            : s
-        )
-      );
+      const res = await patchAdminMasterData({
+        type: "subject",
+        id: editingId,
+        code: normalizedCode,
+        name: normalizedName,
+        description: newDesc.trim(),
+      });
+      if (!res.ok) {
+        setFormError(res.error || "Gagal memperbarui mata pelajaran.");
+        return;
+      }
     } else {
-      setSubjects([
-        ...subjects,
-        {
-          id: Date.now().toString(),
-          code: normalizedCode,
-          name: normalizedName,
-          description: newDesc.trim(),
-          isActive: true,
-        },
-      ]);
+      const res = await postAdminMasterData({
+        type: "subject",
+        code: normalizedCode,
+        name: normalizedName,
+        description: newDesc.trim(),
+      });
+      if (!res.ok) {
+        setFormError(res.error || "Gagal menambah mata pelajaran.");
+        return;
+      }
     }
     setEditingId(null);
     setNewCode("");
     setNewName("");
     setNewDesc("");
     setShowModal(false);
+    loadSubjects();
   };
 
-  const deleteSubject = (id: string) => {
-    setSubjects(subjects.filter(s => s.id !== id));
+  const deleteSubject = async (id: string) => {
+    if (!window.confirm("Hapus mata pelajaran ini?")) return;
+    const res = await deleteAdminMasterData("subject", id);
+    if (res.ok) loadSubjects();
   };
 
-  const toggleActive = (id: string) => {
-    setSubjects(subjects.map(s => s.id === id ? { ...s, isActive: !s.isActive } : s));
+  const toggleActive = async (s: Subject) => {
+    const res = await patchAdminMasterData({
+      type: "subject",
+      id: s.id,
+      isActive: !s.isActive,
+    });
+    if (res.ok) loadSubjects();
   };
 
   return (
@@ -155,7 +170,7 @@ export default function AdminSubjectsPage() {
                     <td className="p-4 text-slate-500 max-w-xs truncate">{s.description || '-'}</td>
                     <td className="p-4">
                       <button
-                        onClick={() => toggleActive(s.id)}
+                        onClick={() => toggleActive(s)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all ${
                           s.isActive 
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 

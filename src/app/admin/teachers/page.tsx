@@ -25,8 +25,10 @@ interface TeacherRecord {
 
 export default function AdminTeachersPage() {
   const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
+  const [subjectNames, setSubjectNames] = useState<string[]>([]);
+  const [classNames, setClassNames] = useState<string[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null);
-  const [newSubject, setNewSubject] = useState("Matematika");
+  const [newSubject, setNewSubject] = useState("");
   const [newClassGroup, setNewClassGroup] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [newTeacherName, setNewTeacherName] = useState("");
@@ -43,8 +45,10 @@ export default function AdminTeachersPage() {
     }>("teachers").then((data) => {
       if (!data) return;
       setTeachers(data.teachers);
-      if (data.subjectNames.length > 0) setNewSubject(data.subjectNames[0]);
-      if (data.classNames.length > 0) setNewClassGroup(data.classNames[0]);
+      setSubjectNames(data.subjectNames);
+      setClassNames(data.classNames);
+      if (data.subjectNames.length > 0) setNewSubject((prev) => prev || data.subjectNames[0]);
+      if (data.classNames.length > 0) setNewClassGroup((prev) => prev || data.classNames[0]);
     });
   };
 
@@ -367,11 +371,15 @@ export default function AdminTeachersPage() {
                       onChange={(e) => setNewSubject(e.target.value)}
                       className="w-full px-4 py-3 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
                     >
-                      <option value="Matematika">Matematika</option>
-                      <option value="Bahasa Indonesia">Bahasa Indonesia</option>
-                      <option value="Bahasa Inggris">Bahasa Inggris</option>
-                      <option value="Ilmu Pengetahuan Alam">Ilmu Pengetahuan Alam</option>
-                      <option value="Ilmu Pengetahuan Sosial">Ilmu Pengetahuan Sosial</option>
+                      {subjectNames.length === 0 ? (
+                        <option value="">Belum ada mata pelajaran aktif</option>
+                      ) : (
+                        subjectNames.map((subj) => (
+                          <option key={subj} value={subj}>
+                            {subj}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                   <div>
@@ -383,10 +391,15 @@ export default function AdminTeachersPage() {
                       onChange={(e) => setNewClassGroup(e.target.value)}
                       className="w-full px-4 py-3 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
                     >
-                      <option value="Paket C - IPS 1">Paket C - IPS 1</option>
-                      <option value="Paket C - IPA 1">Paket C - IPA 1</option>
-                      <option value="Paket B - Kelas 9">Paket B - Kelas 9</option>
-                      <option value="Paket A - Tingkat 4">Paket A - Tingkat 4</option>
+                      {classNames.length === 0 ? (
+                        <option value="">Belum ada kelas aktif</option>
+                      ) : (
+                        classNames.map((cls) => (
+                          <option key={cls} value={cls}>
+                            {cls}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                   <div className="flex justify-end gap-2 pt-2">

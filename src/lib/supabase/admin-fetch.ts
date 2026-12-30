@@ -115,7 +115,7 @@ export function downloadCsvFile(filename: string, headers: string[], rows: strin
 }
 
 export async function deleteAdminMasterData(
-  type: "student" | "teacher" | "user",
+  type: "student" | "teacher" | "user" | "subject",
   id: string
 ): Promise<{ ok: boolean; error?: string }> {
   const token = await getAdminToken();
