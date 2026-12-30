@@ -15,7 +15,6 @@ import {
   Calendar,
   KeySquare,
   User,
-  Info,
   CheckCircle2,
 } from "lucide-react";
 import Link from "next/link";
@@ -36,24 +35,6 @@ export default function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const fillDemoData = (type: "murid" | "guru") => {
-    if (type === "murid") {
-      setFullName("Budi Santoso");
-      setBirthDate("2010-05-20");
-      setEmail("budi.siswa@sekolah.id");
-      setPassword("password123");
-      setRegCode("PKBM2026");
-      setRole("student");
-    } else {
-      setFullName("Siti Aminah");
-      setBirthDate("1985-08-15");
-      setEmail("siti.guru@sekolah.id");
-      setPassword("password123");
-      setRegCode("PKBM2026");
-      setRole("teacher");
-    }
-  };
-
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -61,31 +42,6 @@ export default function SignUpPage() {
     setSuccessMessage(null);
 
     try {
-      // Bypass untuk email demo/testing agar tidak error invalid email dari Supabase
-      const isDemoEmail =
-        email.includes("@sekolah.id") ||
-        email.includes("@test.com") ||
-        email.includes("@sekolah");
-
-      if (isDemoEmail) {
-        if (regCode !== "PKBM2026") {
-          setError(
-            "Kode Registrasi Admin tidak valid. Gunakan 'PKBM2026' untuk demo."
-          );
-          setIsLoading(false);
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 800));
-        setSuccessMessage(
-          "Aktivasi Berhasil! Data terverifikasi (Demo Mode). Anda akan diarahkan ke halaman masuk."
-        );
-        setTimeout(() => {
-          router.replace("/auth/login");
-        }, 2000);
-        setIsLoading(false);
-        return;
-      }
-
       // Pendaftaran nyata melalui server API (role ditentukan kode registrasi di DB, bukan browser)
       const response = await fetch("/api/auth/register", {
         method: "POST",
@@ -139,32 +95,6 @@ export default function SignUpPage() {
         </>
       }
       heroDescription="Pastikan data diri Anda sesuai dengan identitas yang terdaftar di sekolah dan masukkan kode registrasi resmi dari Admin PKBM."
-      leftExtra={
-        <div className="bg-black/30 backdrop-blur-xl p-4 sm:p-5 rounded-2xl border border-white/20 shadow-2xl max-w-lg">
-          <p className="text-[11px] font-bold text-[var(--pk-secondary)] uppercase tracking-widest mb-2.5 flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5" />
-            Uji Coba Cepat (Demo Mode)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemoData("murid")}
-              className="flex items-center gap-2 px-3.5 py-2 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold text-white transition-all border border-white/15 cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Lengkapi Data Murid</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemoData("guru")}
-              className="flex items-center gap-2 px-3.5 py-2 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold text-white transition-all border border-white/15 cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
-              <span>Lengkapi Data Guru</span>
-            </button>
-          </div>
-        </div>
-      }
     >
       <div className="flex items-center justify-between gap-2 mb-5">
         <div>

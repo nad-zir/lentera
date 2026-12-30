@@ -103,41 +103,13 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
             }
           }
         } catch {
-          // Fall through to local demo check below only if demo session exists
+          // Sesi Supabase gagal diverifikasi
         }
       }
 
-      // 2. Fallback for local demo session (Milestone 1 testing before Supabase env setup)
-      try {
-        const isDemoAuth = localStorage.getItem("user-authenticated") === "true";
-        const storedRole = localStorage.getItem("user-role");
-        const storedUserId = localStorage.getItem("user-id") || "";
-
-        if (!active) return;
-
-        if (!isDemoAuth || !isValidRole(storedRole)) {
-          setStatus("denied");
-          router.replace("/auth/login");
-          return;
-        }
-
-        activeUserId = storedUserId;
-        if (!localStorage.getItem(SESSION_LAST_ACTIVITY_KEY)) {
-          touchSessionActivity();
-        }
-
-        if (!allowedRoles.includes(storedRole)) {
-          setStatus("denied");
-          router.replace(getDashboardPathForRole(storedRole));
-          return;
-        }
-
-        setStatus("allowed");
-      } catch {
-        if (!active) return;
-        setStatus("denied");
-        router.replace("/auth/login");
-      }
+      if (!active) return;
+      setStatus("denied");
+      router.replace("/auth/login");
     }
 
     verifyAccess();

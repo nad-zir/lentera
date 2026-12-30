@@ -1,9 +1,9 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Poppins:wght@500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: "Poppins", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-serif: "Playfair Display", Georgia, serif;
 }
 
@@ -174,7 +174,28 @@ body {
   background-image: var(--pk-page-glow);
   color: var(--pk-text);
   font-family: var(--font-sans);
+  line-height: 1.6;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   transition: background-color 250ms ease, color 250ms ease;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+h1 {
+  line-height: 1.15;
+}
+
+h2, h3 {
+  line-height: 1.25;
+}
+
+table td, table th {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Scrollbar lebih rapi & halus */
@@ -208,46 +229,6 @@ body {
 
 .pk-page-transition {
   animation: pageSlideIn 0.2s ease-out both;
-}
-
-/* Animasi latar hero banner */
-@keyframes floatOrb {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  50% {
-    transform: translate(-14px, 12px) scale(1.06);
-  }
-}
-
-@keyframes floatOrbReverse {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  50% {
-    transform: translate(16px, -10px) scale(1.08);
-  }
-}
-
-@keyframes bannerShimmer {
-  0% {
-    transform: translateX(-120%) skewX(-18deg);
-  }
-  100% {
-    transform: translateX(220%) skewX(-18deg);
-  }
-}
-
-.pk-orb-float {
-  animation: floatOrb 9s ease-in-out infinite;
-}
-
-.pk-orb-float-reverse {
-  animation: floatOrbReverse 11s ease-in-out infinite;
-}
-
-.pk-banner-shimmer {
-  animation: bannerShimmer 7s ease-in-out infinite;
 }
 
 /* Animasi latar hero banner */

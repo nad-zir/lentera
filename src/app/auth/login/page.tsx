@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Mail, Lock, Eye, EyeOff, Loader2, UserCheck, Shield, BookOpen, Users, GraduationCap, Palette } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Loader2, UserCheck, Palette } from "lucide-react";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useTheme } from "@/lib/theme/theme-provider";
@@ -13,8 +13,8 @@ import { isValidRole, getDashboardPathForRole } from "@/lib/validation/auth";
 export default function LoginPage() {
   const router = useRouter();
   const { updateUser, theme, setTheme } = useTheme();
-  const [email, setEmail] = useState("admin@sekolah");
-  const [password, setPassword] = useState("12345678");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,69 +34,14 @@ export default function LoginPage() {
     }
   }, []);
 
-  const detectRoleFromEmail = (email: string): string => {
-    const lower = email.toLowerCase();
-    if (lower.includes("admin")) return "admin";
-    if (lower.includes("kepsek") || lower.includes("principal")) return "principal";
-    if (lower.includes("guru") || lower.includes("teacher")) return "teacher";
-    return "student";
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
 
-    // --- LOGIKA BYPASS DEMO UNTUK PENGUJIAN ---
-    const isDemoEmail = [
-      "admin@sekolah",
-      "kepsek@sekolah",
-      "guru@sekolah",
-      "siswa@sekolah",
-    ].includes(email.toLowerCase());
-    
-    if (isDemoEmail && password === "12345678") {
-      // Simulasi loading sebentar
-      await new Promise(resolve => setTimeout(resolve, 800));
-      
-      const role = detectRoleFromEmail(email);
-      const demoUserId = `demo-${role}`;
-      const demoName =
-        role === "admin"
-          ? "Admin PKBM"
-          : role === "principal"
-          ? "Dra. Hj. Siti Fatimah, M.Pd."
-          : role === "teacher"
-          ? "Drs. H. Ahmad Fauzi"
-          : "Budi Santoso";
-      const client = getSupabaseBrowserClient();
-      if (client) {
-        try {
-          await client.auth.signOut();
-        } catch {
-          // Abaikan bila belum ada sesi Supabase
-        }
-      }
-      startSingleBrowserSession(demoUserId, role, demoName);
-      updateUser(demoUserId);
-      
-      const targetPath =
-        role === "admin"
-          ? "/admin"
-          : role === "principal"
-          ? "/principal"
-          : role === "teacher"
-          ? "/teacher"
-          : "/student";
-      router.replace(targetPath);
-      setIsLoading(false);
-      return;
-    }
-    // ------------------------------------------
-
     const client = getSupabaseBrowserClient();
     if (!client) {
-      setError("Konfigurasi Supabase belum lengkap. Gunakan akun demo atau lengkapi .env.local.");
+      setError("Konfigurasi Supabase belum lengkap. Lengkapi .env.local terlebih dahulu.");
       setIsLoading(false);
       return;
     }
@@ -154,14 +99,6 @@ export default function LoginPage() {
     }
   };
 
-  const fillCredentials = (type: "admin" | "kepsek" | "guru" | "siswa") => {
-    if (type === "admin") setEmail("admin@sekolah");
-    else if (type === "kepsek") setEmail("kepsek@sekolah");
-    else if (type === "guru") setEmail("guru@sekolah");
-    else setEmail("siswa@sekolah");
-    setPassword("12345678");
-  };
-
   return (
     <AuthSplitShell
       badgeText="E-Learning & SIAKAD Terpadu"
@@ -176,50 +113,6 @@ export default function LoginPage() {
         </>
       }
       heroDescription="Sistem terpadu untuk pembelajaran Paket A, B, dan C, pengelolaan BAB & Tujuan Pembelajaran, jadwal pertemuan, hingga evaluasi akademik."
-      leftExtra={
-        <div className="bg-black/30 backdrop-blur-xl p-4 sm:p-5 rounded-2xl border border-white/20 shadow-2xl max-w-lg">
-          <p className="text-[11px] font-bold text-[var(--pk-secondary)] uppercase tracking-widest mb-2.5">
-            ⚡ Akun Demo Cepat (Klik untuk Uji Coba)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => fillCredentials("admin")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold text-white transition-all border border-white/15 cursor-pointer"
-            >
-              <Shield className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Admin</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fillCredentials("kepsek")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold text-white transition-all border border-white/15 cursor-pointer"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-purple-300" />
-              <span>Kepala Sekolah</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fillCredentials("guru")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold text-white transition-all border border-white/15 cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
-              <span>Guru</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fillCredentials("siswa")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold text-white transition-all border border-white/15 cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5 text-sky-300" />
-              <span>Siswa</span>
-            </button>
-          </div>
-          <p className="text-[11px] text-white/75 mt-2 italic">
-            *Email demo akan melewati verifikasi Supabase untuk pengujian UI.
-          </p>
-        </div>
-      }
     >
       <div className="mb-7">
         <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[var(--pk-primary)] mb-1.5">
