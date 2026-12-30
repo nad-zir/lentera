@@ -7,7 +7,11 @@ import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import type { AiFeatureType } from "@/lib/validation/ai";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
+import {
+  getCachedTeacherAssignments,
+  fetchTeacherAssignments,
+  type TeacherAssignedClass,
+} from "@/lib/supabase/teacher-portal";
 import { ScrollSelect } from "@/components/ui/scroll-select";
 import {
   loadGeminiKeys,
@@ -77,6 +81,7 @@ export default function TeacherAiGeneratorPage() {
   const [logs, setLogs] = useState<AiGenerationLogRecord[]>([]);
 
   const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
+  const [isLoadingAssignments, setIsLoadingAssignments] = useState(true);
   const [subject, setSubject] = useState("");
   const [classGroup, setClassGroup] = useState("");
   const [topic, setTopic] = useState("");
@@ -107,13 +112,31 @@ export default function TeacherAiGeneratorPage() {
     setFreeAiEnabled(loadFreeAiEnabled());
     setLogs(loadAiLogs());
 
-    fetchTeacherAssignments().then((rows) => {
-      setAssignedClasses(rows);
-      if (rows.length > 0) {
-        setSubject((prev) => prev || rows[0].subject);
-        setClassGroup((prev) => prev || rows[0].classGroup);
-      }
-    });
+    const cached = getCachedTeacherAssignments();
+    if (cached.length > 0) {
+      setAssignedClasses(cached);
+      setSubject((prev) => prev || cached[0].subject);
+      setClassGroup((prev) => prev || cached[0].classGroup);
+      setIsLoadingAssignments(false);
+    }
+
+    let active = true;
+    fetchTeacherAssignments()
+      .then((rows) => {
+        if (!active) return;
+        setAssignedClasses(rows);
+        if (rows.length > 0) {
+          setSubject((prev) => (prev && rows.some((r) => r.subject === prev) ? prev : rows[0].subject));
+          setClassGroup((prev) => (prev && rows.some((r) => r.classGroup === prev) ? prev : rows[0].classGroup));
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingAssignments(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const teacherSubjects = Array.from(new Set(assignedClasses.map((c) => c.subject)));
@@ -500,7 +523,7 @@ export default function TeacherAiGeneratorPage() {
                         setClassGroup(matching[0].classGroup);
                       }
                     }}
-                    placeholder="Pilih Mata Pelajaran"
+                    placeholder={isLoadingAssignments ? "Memuat mapel..." : "Pilih Mata Pelajaran"}
                     options={(teacherSubjects.length > 0 ? teacherSubjects : []).map((s) => ({
                       value: s,
                       label: s,
@@ -514,7 +537,7 @@ export default function TeacherAiGeneratorPage() {
                   <ScrollSelect
                     value={classGroup}
                     onChange={setClassGroup}
-                    placeholder="Pilih Kelas Tujuan"
+                    placeholder={isLoadingAssignments ? "Memuat kelas..." : "Pilih Kelas Tujuan"}
                     options={(teacherClassGroups.length > 0 ? teacherClassGroups : []).map((cg) => ({
                       value: cg,
                       label: cg,

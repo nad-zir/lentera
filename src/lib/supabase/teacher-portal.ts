@@ -27,8 +27,16 @@ export async function fetchTeacherAssignments(): Promise<TeacherAssignedClass[]>
   const client = getSupabaseBrowserClient();
   if (!client) return getCachedTeacherAssignments();
 
-  const { data } = await client.auth.getSession();
-  const token = data.session?.access_token;
+  let { data } = await client.auth.getSession();
+  let token = data.session?.access_token;
+
+  if (!token) {
+    // Tunggu sebentar jika sesi Supabase sedang dipulihkan saat page load
+    await new Promise((r) => setTimeout(r, 350));
+    const retry = await client.auth.getSession();
+    token = retry.data.session?.access_token;
+  }
+
   if (!token) return getCachedTeacherAssignments();
 
   const res = await fetch("/api/portal/me", {
