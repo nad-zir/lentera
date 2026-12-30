@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-poppins), system-ui, sans-serif;
+  --font-serif: var(--font-playfair), Georgia, serif;
+}
+
+/* Tema default (school-green) */
+:root {
+  --pk-primary: #065f46;           /* emerald-800 */
+  --pk-primary-hover: #064e3b;     /* emerald-900 */
+  --pk-secondary: #fbbf24;         /* amber-400 */
+  --pk-accent: #10b981;            /* emerald-500 */
+  --pk-gradient: linear-gradient(135deg, #065f46 0%, #059669 60%, #10b981 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(6, 95, 70, 0.1) 0%, rgba(16, 185, 129, 0.12) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(16, 185, 129, 0.08), transparent 42%);
+  --pk-background: #f8fafc;        /* slate-50 */
+  --pk-surface: #ffffff;           /* putih */
+  --pk-hover: #f1f5f9;             /* slate-100 */
+  --pk-text: #0f172a;              /* slate-900 */
+  --pk-muted: #64748b;             /* slate-500 */
+  --pk-border: #e2e8f0;            /* slate-200 */
+}
+
+/* Tema ocean-blue */
+[data-theme='ocean-blue'] {
+  --pk-primary: #1e3a8a;           /* blue-900 */
+  --pk-primary-hover: #1e40af;     /* blue-800 */
+  --pk-secondary: #93c5fd;         /* blue-300 */
+  --pk-accent: #0ea5e9;            /* sky-500 */
+  --pk-gradient: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(30, 58, 138, 0.1) 0%, rgba(14, 165, 233, 0.12) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(14, 165, 233, 0.1), transparent 45%);
+  --pk-background: #f0f9ff;        /* blue-50 */
+  --pk-surface: #ffffff;           /* putih */
+  --pk-hover: #e0f2fe;             /* sky-100 */
+  --pk-text: #0c4a6e;              /* sky-900 */
+  --pk-muted: #0369a1;             /* sky-700 */
+  --pk-border: #bae6fd;            /* sky-200 */
+}
+
+/* Tema sage-olive */
+[data-theme='sage-olive'] {
+  --pk-primary: #2f5233;           /* forest sage */
+  --pk-primary-hover: #233f26;
+  --pk-secondary: #eab308;         /* warm gold */
+  --pk-accent: #6b8f71;            /* sage */
+  --pk-gradient: linear-gradient(135deg, #243e28 0%, #3a6440 55%, #6b8f71 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(47, 82, 51, 0.1) 0%, rgba(107, 143, 113, 0.14) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(107, 143, 113, 0.12), transparent 45%);
+  --pk-background: #f6f8f5;        /* warm sage tint */
+  --pk-surface: #ffffff;           /* putih */
+  --pk-hover: #ebf0e8;
+  --pk-text: #1c2b1e;
+  --pk-muted: #4b634e;
+  --pk-border: #d7e2d3;
+}
+
+/* Tema rose */
+[data-theme='rose'] {
+  --pk-primary: #be185d;           /* rose-800 */
+  --pk-primary-hover: #9d174d;     /* rose-900 */
+  --pk-secondary: #fda4af;         /* rose-300 */
+  --pk-accent: #f43f5e;            /* rose-500 */
+  --pk-gradient: linear-gradient(135deg, #be185d 0%, #e11d48 55%, #fb7185 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(190, 24, 93, 0.1) 0%, rgba(251, 113, 133, 0.12) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(244, 63, 94, 0.09), transparent 45%);
+  --pk-background: #fff1f2;        /* rose-50 */
+  --pk-surface: #ffffff;           /* putih */
+  --pk-hover: #ffe4e6;             /* rose-100 */
+  --pk-text: #4c0519;              /* rose-950 */
+  --pk-muted: #9f1239;             /* rose-800 */
+  --pk-border: #fecdd3;            /* rose-200 */
+}
+
+/* Tema sunset */
+[data-theme='sunset'] {
+  --pk-primary: #c2410c;           /* orange-700 */
+  --pk-primary-hover: #9a3412;     /* orange-800 */
+  --pk-secondary: #fcd34d;         /* amber-300 */
+  --pk-accent: #f59e0b;            /* amber-500 */
+  --pk-gradient: linear-gradient(135deg, #c2410c 0%, #ea580c 55%, #f59e0b 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(194, 65, 12, 0.1) 0%, rgba(245, 158, 11, 0.12) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(245, 158, 11, 0.1), transparent 45%);
+  --pk-background: #fff7ed;        /* orange-50 */
+  --pk-surface: #ffffff;           /* putih */
+  --pk-hover: #ffedd5;             /* orange-100 */
+  --pk-text: #431407;              /* orange-950 */
+  --pk-muted: #9a3412;             /* orange-800 */
+  --pk-border: #fed7aa;            /* orange-200 */
+}
+
+/* Tema teal-aurora */
+[data-theme='teal-aurora'] {
+  --pk-primary: #0f766e;           /* teal-700 */
+  --pk-primary-hover: #115e59;     /* teal-800 */
+  --pk-secondary: #5eead4;         /* teal-300 */
+  --pk-accent: #06b6d4;            /* cyan-500 */
+  --pk-gradient: linear-gradient(135deg, #0f766e 0%, #0d9488 50%, #06b6d4 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(6, 182, 212, 0.12) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(6, 182, 212, 0.1), transparent 45%);
+  --pk-background: #f0fdfa;        /* teal-50 */
+  --pk-surface: #ffffff;           /* putih */
+  --pk-hover: #ccfbf1;             /* teal-100 */
+  --pk-text: #134e4a;              /* teal-900 */
+  --pk-muted: #115e59;             /* teal-800 */
+  --pk-border: #99f6e4;            /* teal-200 */
+}
+
+/* Tema midnight-navy */
+[data-theme='midnight-navy'] {
+  --pk-primary: #1e3a5f;           /* classic navy */
+  --pk-primary-hover: #152a45;
+  --pk-secondary: #f59e0b;         /* copper gold */
+  --pk-accent: #2b5876;            /* steel blue */
+  --pk-gradient: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #2b5876 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(15, 23, 42, 0.08) 0%, rgba(43, 88, 118, 0.12) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(43, 88, 118, 0.1), transparent 45%);
+  --pk-background: #f4f7fa;
+  --pk-surface: #ffffff;
+  --pk-hover: #e6edf5;
+  --pk-text: #0f172a;
+  --pk-muted: #475569;
+  --pk-border: #cbd5e1;
+}
+
+/* Tema dark */
+[data-theme='dark'] {
+  --pk-primary: #10b981;           /* emerald-500 */
+  --pk-primary-hover: #34d399;     /* emerald-400 */
+  --pk-secondary: #fbbf24;         /* amber-400 */
+  --pk-accent: #14b8a6;            /* teal-500 */
+  --pk-gradient: linear-gradient(135deg, #059669 0%, #10b981 55%, #14b8a6 100%);
+  --pk-gradient-soft: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(20, 184, 166, 0.16) 100%);
+  --pk-page-glow: radial-gradient(circle at top right, rgba(16, 185, 129, 0.12), transparent 45%);
+  --pk-background: #0f172a;        /* slate-900 */
+  --pk-surface: #1e293b;           /* slate-800 */
+  --pk-hover: #273549;             /* slate-750 */
+  --pk-text: #f1f5f9;              /* slate-50 */
+  --pk-muted: #94a3b8;             /* slate-400 */
+  --pk-border: #334155;            /* slate-700 */
+}
+
+/* Utilitas aksen gradasi tema */
+.pk-gradient-bg {
+  background: var(--pk-gradient);
+}
+
+.pk-gradient-soft {
+  background: var(--pk-gradient-soft);
+}
+
+/* Skala ukuran font personal & smooth scroll */
+html {
+  scroll-behavior: smooth;
+}
+
+html[data-font-size='sm'] {
+  font-size: 14px;
+}
+
+html[data-font-size='md'] {
+  font-size: 16px;
+}
+
+html[data-font-size='lg'] {
+  font-size: 17.5px;
+}
+
+body {
+  background-color: var(--pk-background);
+  background-image: var(--pk-page-glow);
+  color: var(--pk-text);
+  font-family: var(--font-sans);
+  transition: background-color 250ms ease, color 250ms ease;
+}
+
+/* Scrollbar lebih rapi & halus */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Transisi halus saat berpindah halaman/menu (tanpa transform agar modal fixed tetap menutupi seluruh layar) */
+@keyframes pageSlideIn {
+  from {
+    opacity: 0.92;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.pk-page-transition {
+  animation: pageSlideIn 0.2s ease-out both;
+}
+
+/* Animasi latar hero banner */
+@keyframes floatOrb {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(-14px, 12px) scale(1.06);
+  }
+}
+
+@keyframes floatOrbReverse {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(16px, -10px) scale(1.08);
+  }
+}
+
+@keyframes bannerShimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.pk-orb-float {
+  animation: floatOrb 9s ease-in-out infinite;
+}
+
+.pk-orb-float-reverse {
+  animation: floatOrbReverse 11s ease-in-out infinite;
+}
+
+.pk-banner-shimmer {
+  animation: bannerShimmer 7s ease-in-out infinite;
+}
+
+/* Animasi latar hero banner */
+@keyframes floatOrb {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(-14px, 12px) scale(1.06);
+  }
+}
+
+@keyframes floatOrbReverse {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(16px, -10px) scale(1.08);
+  }
+}
+
+@keyframes bannerShimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.pk-orb-float {
+  animation: floatOrb 9s ease-in-out infinite;
+}
+
+.pk-orb-float-reverse {
+  animation: floatOrbReverse 11s ease-in-out infinite;
+}
+
+.pk-banner-shimmer {
+  animation: bannerShimmer 7s ease-in-out infinite;
+}
+
+/* Perbaiki logo sidebar */
+.sidebar-logo {
+  border-radius: 12px;
+  background: white;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,0.1);
+}
+
+/* Perbaiki transisi tema */
+.theme-transition {
+  transition: all 300ms ease;
+}
+
+/* Tambahkan animasi tema */
+@keyframes themeChange {
+  from { opacity: 0.9; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.theme-change-active {
+  animation: themeChange 0.2s ease-out;
+}
