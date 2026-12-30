@@ -166,11 +166,6 @@ function buildDefaultStructuredQuestions(
 
 function buildGeminiPrompt(req: AiGenerateRequestInput): string {
   if (req.featureType === "material_draft") {
-    const mapel = req.subject;
-    const kelas = req.classGroup || "Umum";
-    const topik = req.topic;
-    const tp = req.objectives || "-";
-
     return `# INSTRUKSI KHUSUS CONTENT GENERATOR
 
 ## TUGAS UTAMA
@@ -179,10 +174,10 @@ Hasilkan ISI MATERI AJAR yang lengkap, mendalam, sistematis, akurat, dan mudah d
 Aplikasi sudah menyediakan identitas dokumen secara otomatis. Oleh karena itu, AI HANYA menghasilkan konten isi materi.
 
 ## INPUT
-- Mata Pelajaran: ${mapel}
-- Kelas: ${kelas}
-- Judul BAB/Topik: ${topik}
-- Tujuan Pembelajaran: ${tp}
+- Mata Pelajaran: ${req.subject}
+- Kelas: ${req.classGroup || "-"}
+- Judul BAB/Topik: ${req.topic}
+- Tujuan Pembelajaran: ${req.objectives || "-"}
 
 ## LARANGAN
 JANGAN menghasilkan:
@@ -199,9 +194,7 @@ JANGAN menghasilkan:
 Jangan mengulang informasi input di bagian isi.
 
 ## STRUKTUR KONTEN
-
 Susun isi materi secara fleksibel sesuai karakteristik topik:
-
 1. Pengantar materi yang kontekstual.
 2. Pembahasan konsep dasar.
 3. Pembahasan setiap subtopik secara mendalam.
@@ -215,7 +208,6 @@ Susun isi materi secara fleksibel sesuai karakteristik topik:
 Tidak harus memaksakan semua bagian jika tidak relevan. Prioritaskan kelengkapan pembahasan inti.
 
 ## STANDAR PENULISAN
-
 - Tulis materi secara substantif, bukan sekadar kerangka.
 - Setiap subtopik harus memiliki penjelasan yang cukup.
 - Gunakan paragraf penjelasan yang runtut.
@@ -229,13 +221,9 @@ Tidak harus memaksakan semua bagian jika tidak relevan. Prioritaskan kelengkapan
 - Jangan mengarang fakta atau referensi.
 
 ## KETENTUAN OUTPUT
-
 Keluarkan hanya isi materi dalam format terstruktur yang dapat diproses aplikasi.
-
 Gunakan heading dan subheading secara hierarkis.
-
 Jangan sertakan identitas dokumen karena sudah disediakan aplikasi.
-
 Materi harus benar-benar bisa dibaca dan dipelajari siswa secara mandiri, dengan guru sebagai pendamping.
 
 PRINSIP UTAMA:
@@ -599,6 +587,7 @@ export async function POST(request: Request) {
   const check = validateAiGenerateRequest({
     featureType: body.featureType as AiGenerateRequestInput["featureType"],
     subject: typeof body.subject === "string" ? body.subject : "",
+    classGroup: typeof body.classGroup === "string" ? body.classGroup : "",
     topic: typeof body.topic === "string" ? body.topic : "",
     objectives: typeof body.objectives === "string" ? body.objectives : "",
     questionType:

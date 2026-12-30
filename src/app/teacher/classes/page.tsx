@@ -9,7 +9,11 @@ import {
   loadSharedMaterials,
   type MaterialRecord,
 } from "@/lib/storage/materials-store";
-import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
+import {
+  getCachedTeacherAssignments,
+  fetchTeacherAssignments,
+  type TeacherAssignedClass,
+} from "@/lib/supabase/teacher-portal";
 import {
   LayoutDashboard,
   Users,
@@ -21,16 +25,37 @@ import {
 
 const TEACHER_ROLES: UserRole[] = ["teacher"];
 
+interface AssignedClassItem {
+  id: string;
+  subject: string;
+  classGroup: string;
+  level: string;
+  students: number;
+  chaptersCount: number;
+}
+
 export default function TeacherClassesPage() {
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
   const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     setMaterials(loadSharedMaterials());
+    const cached = getCachedTeacherAssignments();
+    if (cached.length > 0) {
+      setAssignedClasses(cached);
+      setIsLoading(false);
+    }
+
     let active = true;
-    fetchTeacherAssignments().then((rows) => {
-      if (active) setAssignedClasses(rows);
-    });
+    fetchTeacherAssignments()
+      .then((rows) => {
+        if (!active) return;
+        setAssignedClasses(rows);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -69,7 +94,11 @@ export default function TeacherClassesPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {assignedClasses.length === 0 ? (
+            {isLoading && assignedClasses.length === 0 ? (
+              <div className="md:col-span-2 lg:col-span-3 bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center text-sm text-[var(--pk-muted)]">
+                Memuat daftar kelas Anda...
+              </div>
+            ) : assignedClasses.length === 0 ? (
               <div className="md:col-span-2 lg:col-span-3 bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center text-sm text-[var(--pk-muted)]">
                 Belum ada kelas dan mata pelajaran yang ditugaskan ke akun Anda.
               </div>

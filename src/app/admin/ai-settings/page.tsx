@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
-import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   AI_PROVIDER_PRESETS,
   maskApiKey,
@@ -58,11 +58,29 @@ export default function AdminAiSettingsPage() {
     setLogs(loadAiLogs());
     setFreeAiEnabled(loadFreeAiEnabled());
 
-    fetchAdminMasterData<{ logs: AiGenerationLogRecord[] }>("ai-logs").then((data) => {
-      if (data?.logs && data.logs.length > 0) {
-        setLogs(data.logs);
+    let active = true;
+    async function loadServerAiData() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+
+      const res = await fetch("/api/admin/ai-keys", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !active) return;
+      const json = (await res.json()) as {
+        logs?: AiGenerationLogRecord[];
+      };
+      if (active && Array.isArray(json.logs)) {
+        setLogs(json.logs);
       }
-    });
+    }
+    loadServerAiData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleProviderChange = (nextProvider: AiProviderType) => {

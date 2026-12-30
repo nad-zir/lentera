@@ -5,8 +5,8 @@ import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { AiFeatureType } from "@/lib/validation/ai";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
 import { ScrollSelect } from "@/components/ui/scroll-select";
 import {

@@ -60,21 +60,46 @@ export async function GET(request: Request) {
   const auth = await requireAdmin(request);
   if ("error" in auth) return auth.error;
 
-  const { data, error } = await auth.admin
-    .from("ai_provider_keys")
-    .select(
-      "id, label, provider, key_preview, base_url, model_name, priority, is_active, last_status, last_used_at, created_at"
-    )
-    .order("priority", { ascending: true });
+  const [keysRes, logsRes] = await Promise.all([
+    auth.admin
+      .from("ai_provider_keys")
+      .select(
+        "id, label, provider, key_preview, base_url, model_name, priority, is_active, last_status, last_used_at, created_at"
+      )
+      .order("priority", { ascending: true }),
+    auth.admin
+      .from("ai_generation_logs")
+      .select(
+        "id, teacher_id, provider, model_name, feature_type, prompt_summary, result_preview, status, key_label, created_at, profiles(full_name)"
+      )
+      .order("created_at", { ascending: false })
+      .limit(100),
+  ]);
 
-  if (error) {
+  if (keysRes.error) {
     return NextResponse.json(
       { error: "Gagal memuat daftar API key Gemini." },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({ keys: data || [] });
+  const logs = (logsRes.data ?? []).map((row) => {
+    const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+    return {
+      id: row.id,
+      teacherName: prof?.full_name || "Guru",
+      provider: row.provider || "google-gemini",
+      modelName: row.model_name || "-",
+      featureType: row.feature_type,
+      promptSummary: row.prompt_summary,
+      resultText: row.result_preview || "",
+      status: row.status || "draft",
+      keyLabel: row.key_label || "-",
+      createdAt: row.created_at,
+    };
+  });
+
+  return NextResponse.json({ keys: keysRes.data || [], logs });
 }
 
 export async function POST(request: Request) {
