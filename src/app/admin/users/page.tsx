@@ -7,6 +7,7 @@ import type { UserRole } from "@/lib/validation/auth";
 import {
   fetchAdminMasterData,
   postAdminMasterData,
+  patchAdminMasterData,
   deleteAdminMasterData,
 } from "@/lib/supabase/admin-fetch";
 import {
@@ -25,6 +26,7 @@ import {
   UserCheck,
   UserX,
   Trash2,
+  KeyRound,
 } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin"];
@@ -37,9 +39,24 @@ interface ManagedUser {
   isActive: boolean;
 }
 
+interface RegistrationCodeItem {
+  id: string;
+  role: "teacher" | "student";
+  description: string;
+  usageLimit: number | null;
+  usedCount: number;
+  active: boolean;
+  createdAt: string;
+}
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [isClearingNonAdmin, setIsClearingNonAdmin] = useState(false);
+  const [regCodes, setRegCodes] = useState<RegistrationCodeItem[]>([]);
+  const [newRegCode, setNewRegCode] = useState("");
+  const [newRegRole, setNewRegRole] = useState<"student" | "teacher">("student");
+  const [newRegDesc, setNewRegDesc] = useState("");
+  const [newRegLimit, setNewRegLimit] = useState("");
 
   const loadUsers = () => {
     fetchAdminMasterData<{ users: ManagedUser[] }>("users").then((data) => {
@@ -47,9 +64,54 @@ export default function AdminUsersPage() {
     });
   };
 
+  const loadRegCodes = () => {
+    fetchAdminMasterData<{ codes: RegistrationCodeItem[] }>("registration-codes").then((data) => {
+      if (data?.codes) setRegCodes(data.codes);
+    });
+  };
+
   useEffect(() => {
     loadUsers();
+    loadRegCodes();
   }, []);
+
+  const handleCreateRegCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setImportError(null);
+    setImportFeedback(null);
+    const parsedLimit = newRegLimit.trim() ? Number(newRegLimit) : undefined;
+    const res = await postAdminMasterData({
+      type: "registration-code",
+      code: newRegCode.trim(),
+      role: newRegRole,
+      description: newRegDesc.trim(),
+      usageLimit: parsedLimit && parsedLimit > 0 ? parsedLimit : undefined,
+    });
+    if (!res.ok) {
+      setImportError(res.error || "Gagal membuat kode pendaftaran.");
+      return;
+    }
+    setImportFeedback(`Kode pendaftaran "${newRegCode.trim()}" berhasil dibuat untuk ${newRegRole === "teacher" ? "Guru" : "Siswa"}.`);
+    setNewRegCode("");
+    setNewRegDesc("");
+    setNewRegLimit("");
+    loadRegCodes();
+  };
+
+  const handleToggleRegCode = async (c: RegistrationCodeItem) => {
+    const res = await patchAdminMasterData({
+      type: "registration-code",
+      id: c.id,
+      active: !c.active,
+    });
+    if (res.ok) loadRegCodes();
+  };
+
+  const handleDeleteRegCode = async (c: RegistrationCodeItem) => {
+    if (!window.confirm(`Hapus kode registrasi "${c.description}"?`)) return;
+    const res = await deleteAdminMasterData("registration-code", c.id);
+    if (res.ok) loadRegCodes();
+  };
 
   const handleClearNonAdminUsers = async () => {
     const nonAdminCount = users.filter((u) => u.role !== "admin").length;
@@ -277,6 +339,114 @@ export default function AdminUsersPage() {
                 Tambah Akun
               </button>
             </div>
+          </div>
+
+          {/* Panel Pengaturan Kode Pendaftaran Akun */}
+          <div className="bg-[var(--pk-surface)] p-6 rounded-2xl shadow-sm border border-[var(--pk-border)] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[var(--pk-primary)]" />
+                  Pengaturan Kode Pendaftaran Akun (Guru &amp; Siswa)
+                </h2>
+                <p className="text-xs text-[var(--pk-muted)] mt-0.5">
+                  Buat kode registrasi resmi agar guru dan siswa dapat mendaftar sendiri di halaman Daftar menggunakan email pribadi mereka.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleCreateRegCode} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <input
+                type="text"
+                required
+                minLength={4}
+                value={newRegCode}
+                onChange={(e) => setNewRegCode(e.target.value)}
+                placeholder="Kode (cth: GURU2026)"
+                className="px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-xs font-semibold text-[var(--pk-text)]"
+              />
+              <select
+                value={newRegRole}
+                onChange={(e) => setNewRegRole(e.target.value as "student" | "teacher")}
+                className="px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-xs font-semibold text-[var(--pk-text)]"
+              >
+                <option value="student">Peran: Siswa</option>
+                <option value="teacher">Peran: Guru</option>
+              </select>
+              <input
+                type="text"
+                value={newRegDesc}
+                onChange={(e) => setNewRegDesc(e.target.value)}
+                placeholder="Keterangan (opsional)"
+                className="px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-xs text-[var(--pk-text)]"
+              />
+              <input
+                type="number"
+                min={1}
+                value={newRegLimit}
+                onChange={(e) => setNewRegLimit(e.target.value)}
+                placeholder="Batas pakai (opsional)"
+                className="px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-xs text-[var(--pk-text)]"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2.5 rounded-xl bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white text-xs font-bold cursor-pointer"
+              >
+                + Buat Kode
+              </button>
+            </form>
+
+            {regCodes.length > 0 && (
+              <div className="overflow-x-auto border border-[var(--pk-border)] rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[var(--pk-background)] text-[var(--pk-muted)] uppercase">
+                    <tr>
+                      <th className="p-3">Peran</th>
+                      <th className="p-3">Keterangan</th>
+                      <th className="p-3">Pemakaian</th>
+                      <th className="p-3">Status</th>
+                      <th className="p-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--pk-border)]">
+                    {regCodes.map((c) => (
+                      <tr key={c.id}>
+                        <td className="p-3 font-bold text-[var(--pk-text)]">
+                          {c.role === "teacher" ? "Guru" : "Siswa"}
+                        </td>
+                        <td className="p-3 text-[var(--pk-muted)]">{c.description}</td>
+                        <td className="p-3 font-semibold text-[var(--pk-text)]">
+                          {c.usedCount}{c.usageLimit ? ` / ${c.usageLimit}` : " / ∞"}
+                        </td>
+                        <td className="p-3">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRegCode(c)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                              c.active
+                                ? "bg-emerald-500/15 text-emerald-600"
+                                : "bg-slate-200 text-slate-600"
+                            }`}
+                          >
+                            {c.active ? "Aktif" : "Nonaktif"}
+                          </button>
+                        </td>
+                        <td className="p-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRegCode(c)}
+                            className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            title="Hapus kode"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           {/* Panel Impor Massal */}

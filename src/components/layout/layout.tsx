@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { Menu, X, Bell } from "lucide-react";
+import { Menu, X, Bell, KeyRound } from "lucide-react";
 import { useTheme } from "@/lib/theme/theme-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { clearBrowserSession } from "@/lib/auth/session-manager";
@@ -44,7 +44,50 @@ export function Layout({ children }: LayoutProps) {
   const [userRole, setUserRole] = useState<string>("");
   const [userName, setUserName] = useState<string>("Pengguna");
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [isPwdModalOpen, setIsPwdModalOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdSuccess, setPwdSuccess] = useState<string | null>(null);
+  const [isSavingPwd, setIsSavingPwd] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError(null);
+    setPwdSuccess(null);
+
+    if (newPassword.length < 8) {
+      setPwdError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError("Konfirmasi password tidak cocok.");
+      return;
+    }
+
+    const client = getSupabaseBrowserClient();
+    if (!client) {
+      setPwdError("Layanan autentikasi belum tersedia.");
+      return;
+    }
+
+    setIsSavingPwd(true);
+    try {
+      const { error } = await client.auth.updateUser({ password: newPassword });
+      if (error) {
+        setPwdError(error.message || "Gagal memperbarui password.");
+      } else {
+        setPwdSuccess("Password berhasil diperbarui.");
+        setNewPassword("");
+        setConfirmPassword("");
+      }
+    } catch {
+      setPwdError("Terjadi kesalahan saat mengganti password.");
+    } finally {
+      setIsSavingPwd(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -257,6 +300,23 @@ export function Layout({ children }: LayoutProps) {
               )}
             </div>
 
+            {/* Tombol Ganti Password */}
+            <button
+              type="button"
+              onClick={() => {
+                setPwdError(null);
+                setPwdSuccess(null);
+                setNewPassword("");
+                setConfirmPassword("");
+                setIsPwdModalOpen(true);
+              }}
+              title="Ganti Password"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-xs font-bold text-[var(--pk-text)] hover:border-[var(--pk-primary)] transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
+              <span className="hidden md:inline">Ganti Password</span>
+            </button>
+
             <div className="w-px h-7 bg-[var(--pk-border)] hidden sm:block" />
 
             {/* Identitas Pengguna (Nama & Role) */}
@@ -290,6 +350,87 @@ export function Layout({ children }: LayoutProps) {
         <footer className="py-4 px-6 border-t border-[var(--pk-border)] text-center text-xs text-[var(--pk-muted)] bg-[var(--pk-surface)]">
           &copy; 2026 PKBM Hasta Parama Widya. All rights reserved.
         </footer>
+
+        {isPwdModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ganti Password"
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="bg-[var(--pk-surface)] border border-[var(--pk-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-[var(--pk-text)] flex items-center gap-2">
+                  <KeyRound className="w-5 h-5 text-[var(--pk-primary)]" />
+                  Ganti Password Akun
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsPwdModalOpen(false)}
+                  className="p-1.5 rounded-lg text-[var(--pk-muted)] hover:bg-[var(--pk-hover)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                {pwdError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                    {pwdError}
+                  </div>
+                )}
+                {pwdSuccess && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                    {pwdSuccess}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                    Password Baru
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimal 8 karakter"
+                    className="w-full px-4 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                    Konfirmasi Password Baru
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Ulangi password baru"
+                    className="w-full px-4 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-sm"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPwdModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-muted)] cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingPwd}
+                    className="px-5 py-2 rounded-xl bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {isSavingPwd ? "Menyimpan..." : "Simpan Password"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

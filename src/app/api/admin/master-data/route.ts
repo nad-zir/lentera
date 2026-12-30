@@ -311,6 +311,30 @@ export async function GET(request: Request) {
     });
   }
 
+  if (scope === "registration-codes") {
+    if (auth.role !== "admin") {
+      return NextResponse.json({ error: "Hanya admin yang dapat melihat kode registrasi." }, { status: 403 });
+    }
+    const { data, error } = await admin
+      .from("registration_codes")
+      .select("id, role, description, valid_to, usage_limit, used_count, active, created_at")
+      .order("created_at", { ascending: false });
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({
+      codes: (data ?? []).map((c) => ({
+        id: c.id,
+        role: c.role,
+        description: c.description || "-",
+        validTo: c.valid_to,
+        usageLimit: c.usage_limit,
+        usedCount: c.used_count,
+        active: c.active,
+        createdAt: c.created_at,
+      })),
+    });
+  }
+
   if (scope === "users") {
     const { data: usersData, error: usersErr } = await admin
       .from("profiles")
@@ -467,6 +491,42 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ id: userId }, { status: 201 });
+  }
+
+  if (type === "registration-code") {
+    const rawCode = typeof body.code === "string" ? body.code.trim() : "";
+    const role = body.role === "teacher" ? "teacher" : "student";
+    const description = typeof body.description === "string" ? body.description.trim() || null : null;
+    const usageLimit =
+      typeof body.usageLimit === "number" && body.usageLimit > 0
+        ? Math.floor(body.usageLimit)
+        : null;
+
+    if (rawCode.length < 4) {
+      return NextResponse.json({ error: "Kode pendaftaran minimal 4 karakter." }, { status: 400 });
+    }
+
+    const codeHash = crypto.createHash("sha256").update(rawCode).digest("hex");
+    const { data: inserted, error } = await admin
+      .from("registration_codes")
+      .insert({
+        role,
+        code_hash: codeHash,
+        description,
+        usage_limit: usageLimit,
+        active: true,
+        created_by: auth.userId,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      return NextResponse.json(
+        { error: error.message.includes("duplicate") ? "Kode tersebut sudah ada." : error.message },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({ id: inserted.id }, { status: 201 });
   }
 
   if (type === "subject") {
@@ -720,6 +780,20 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ updated: true });
   }
 
+  if (body.type === "registration-code") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const active = typeof body.active === "boolean" ? body.active : null;
+    if (!id || active === null) {
+      return NextResponse.json({ error: "Data pembaruan kode tidak valid." }, { status: 400 });
+    }
+    const { error } = await admin
+      .from("registration_codes")
+      .update({ active })
+      .eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ updated: true });
+  }
+
   if (body.type === "subject") {
     const id = typeof body.id === "string" ? body.id : "";
     const updates: Record<string, unknown> = {};
@@ -771,6 +845,12 @@ export async function DELETE(request: Request) {
 
   if (type === "teacher" && id) {
     const { error } = await admin.from("teacher_profiles").delete().eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ deleted: 1 });
+  }
+
+  if (type === "registration-code" && id) {
+    const { error } = await admin.from("registration_codes").delete().eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ deleted: 1 });
   }
