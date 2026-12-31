@@ -56,15 +56,9 @@ const FEATURE_TABS: {
 }[] = [
   {
     id: "material_draft",
-    label: "Materi + Ilustrasi + Dokumen",
-    desc: "Buat isi materi lengkap sekaligus gambar ilustrasi & dokumen (.doc) siap unduh.",
+    label: "Materi & Dokumen (.doc)",
+    desc: "Buat isi materi buku pelajaran digital lengkap & dokumen (.doc) siap unduh.",
     icon: BookOpen,
-  },
-  {
-    id: "illustration",
-    label: "Ilustrasi & Visual",
-    desc: "Hasilkan gambar infografis pembelajaran yang bisa diunduh atau masuk ke Materi.",
-    icon: ImageIcon,
   },
   {
     id: "questions",
@@ -175,7 +169,7 @@ export default function TeacherAiGeneratorPage() {
           classGroup,
           topic,
           objectives,
-          includeIllustration,
+          includeIllustration: false,
           questionType,
           questionCount,
           rubric,
@@ -521,7 +515,7 @@ export default function TeacherAiGeneratorPage() {
           )}
 
           {/* Feature Tabs */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {FEATURE_TABS.map((tab) => {
               const Icon = tab.icon;
               const isSelected = activeTab === tab.id;
@@ -638,39 +632,28 @@ export default function TeacherAiGeneratorPage() {
               )}
 
               {activeTab === "material_draft" && (
-                <div className="space-y-3">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-[var(--pk-text)] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includeIllustration}
-                      onChange={(e) => setIncludeIllustration(e.target.checked)}
-                      className="accent-[var(--pk-primary)] rounded"
-                    />
-                    <span>Sertakan ilustrasi visual yang relevan</span>
+                <div>
+                  <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                    Format Subjudul Materi (.doc)
                   </label>
-                  <div>
-                    <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
-                      Format Subjudul Materi (.doc)
-                    </label>
-                    <select
-                      value={subheadingStyle}
-                      onChange={(e) =>
-                        setSubheadingStyle(
-                          e.target.value as
-                            | "bold"
-                            | "underline"
-                            | "italic"
-                            | "bold_underline"
-                        )
-                      }
-                      className="w-full px-3 py-2 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
-                    >
-                      <option value="bold">Tebal (Bold)</option>
-                      <option value="underline">Garis Bawah (Underline)</option>
-                      <option value="italic">Miring (Italic)</option>
-                      <option value="bold_underline">Tebal + Garis Bawah</option>
-                    </select>
-                  </div>
+                  <select
+                    value={subheadingStyle}
+                    onChange={(e) =>
+                      setSubheadingStyle(
+                        e.target.value as
+                          | "bold"
+                          | "underline"
+                          | "italic"
+                          | "bold_underline"
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
+                  >
+                    <option value="bold">Tebal (Bold)</option>
+                    <option value="underline">Garis Bawah (Underline)</option>
+                    <option value="italic">Miring (Italic)</option>
+                    <option value="bold_underline">Tebal + Garis Bawah</option>
+                  </select>
                 </div>
               )}
 

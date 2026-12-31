@@ -176,7 +176,7 @@ function buildDefaultStructuredQuestions(
         options: shuffledOptions,
         answerKey: correctOption,
         rubric: "",
-        maxScore: 25,
+        maxScore: 5,
       });
     } else if (resolvedType === "short_answer") {
       list.push({
@@ -185,7 +185,7 @@ function buildDefaultStructuredQuestions(
         options: [],
         answerKey: req.topic,
         rubric: "",
-        maxScore: 25,
+        maxScore: 10,
       });
     } else {
       list.push({
@@ -194,7 +194,7 @@ function buildDefaultStructuredQuestions(
         options: [],
         answerKey: "",
         rubric: `Ketepatan definisi ${req.topic} (50%), kejelasan contoh penerapan (50%).`,
-        maxScore: 50,
+        maxScore: 20,
       });
     }
   }
@@ -735,12 +735,7 @@ export async function POST(request: Request) {
       provider: "google-gemini" as const,
     };
 
-  const imageDataUrl =
-    check.data.featureType === "illustration" ||
-    (check.data.featureType === "material_draft" &&
-      check.data.includeIllustration !== false)
-      ? await generateEducationalImageDataUrl(check.data)
-      : undefined;
+  const imageDataUrl = undefined;
 
   const structuredQuestions =
     check.data.featureType === "questions"

@@ -20,10 +20,46 @@ export interface AssessmentQuestionInput {
   sequence: number;
   questionType: QuestionType;
   prompt: string;
+  imageDataUrl?: string;
   options: string[];
   answerKey: string;
   rubric: string;
   maxScore: number;
+}
+
+const QUESTION_TYPE_WEIGHTS: Record<QuestionType, number> = {
+  multiple_choice: 1,
+  short_answer: 2,
+  custom: 3,
+  essay: 4,
+};
+
+/**
+ * Menghitung skor maksimal tiap soal secara otomatis berdasarkan jenis dan jumlah soal.
+ * Pilihan Ganda memiliki bobot terkecil, sedangkan Uraian memiliki bobot tertinggi.
+ */
+export function distributeQuestionScores(
+  questions: AssessmentQuestionInput[],
+  totalMax: number = 100
+): AssessmentQuestionInput[] {
+  if (questions.length === 0) return [];
+  const totalWeight = questions.reduce(
+    (sum, q) => sum + (QUESTION_TYPE_WEIGHTS[q.questionType] ?? 1),
+    0
+  );
+  if (totalWeight <= 0) return questions;
+
+  let assigned = 0;
+  const raw = questions.map((q, idx) => {
+    const w = QUESTION_TYPE_WEIGHTS[q.questionType] ?? 1;
+    if (idx === questions.length - 1) {
+      return { ...q, maxScore: Math.max(1, totalMax - assigned) };
+    }
+    const score = Math.max(1, Math.round((w / totalWeight) * totalMax));
+    assigned += score;
+    return { ...q, maxScore: score };
+  });
+  return raw;
 }
 
 export interface AssessmentPayloadInput {

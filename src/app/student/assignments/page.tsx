@@ -298,6 +298,17 @@ export default function StudentAssignmentsPage() {
                       {q.prompt}
                     </p>
 
+                    {q.imageDataUrl && (
+                      <div className="rounded-xl border border-[var(--pk-border)] bg-[var(--pk-surface)] p-2 inline-block">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={q.imageDataUrl}
+                          alt={`Ilustrasi Soal ${idx + 1}`}
+                          className="max-h-60 rounded-lg object-contain"
+                        />
+                      </div>
+                    )}
+
                     {q.questionType === "multiple_choice" && (
                       <div className="space-y-2 pt-1">
                         {q.options.map((opt, optIdx) => {

@@ -9,6 +9,7 @@ import { ScrollSelect } from "@/components/ui/scroll-select";
 import {
   ASSESSMENT_TYPE_LABELS,
   QUESTION_TYPE_LABELS,
+  distributeQuestionScores,
   validateAssessmentPayload,
   type AssessmentQuestionInput,
   type AssessmentStatus,
@@ -43,6 +44,7 @@ import {
   X,
   Users,
   Award,
+  Image as ImageIcon,
 } from "lucide-react";
 
 const TEACHER_ROLES: UserRole[] = ["teacher"];
@@ -120,7 +122,9 @@ export default function TeacherAssignmentsPage() {
     setShuffleQuestions(false);
     setDueAt("2027-01-15T23:59");
     setStatus("published");
-    setQuestions([createEmptyQuestion(1, "multiple_choice")]);
+    setQuestions(
+      distributeQuestionScores([createEmptyQuestion(1, "multiple_choice")])
+    );
     setShowBuilder(true);
   };
 
@@ -146,18 +150,20 @@ export default function TeacherAssignmentsPage() {
   };
 
   const addQuestion = (type: QuestionType) => {
-    setQuestions((prev) => [
-      ...prev,
-      createEmptyQuestion(prev.length + 1, type),
-    ]);
+    setQuestions((prev) =>
+      distributeQuestionScores([
+        ...prev,
+        createEmptyQuestion(prev.length + 1, type),
+      ])
+    );
   };
 
   const updateQuestion = (
     idx: number,
     patch: Partial<AssessmentQuestionInput>
   ) => {
-    setQuestions((prev) =>
-      prev.map((q, i) => {
+    setQuestions((prev) => {
+      const updated = prev.map((q, i) => {
         if (i !== idx) return q;
         const next = { ...q, ...patch };
         if (
@@ -168,8 +174,41 @@ export default function TeacherAssignmentsPage() {
           next.options = ["", "", "", ""];
         }
         return next;
-      })
-    );
+      });
+      return patch.questionType ? distributeQuestionScores(updated) : updated;
+    });
+  };
+
+  const handleQuestionImageUpload = (idx: number, file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!rawUrl) return;
+      const img = new window.Image();
+      img.onload = () => {
+        const maxDim = 800;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          updateQuestion(idx, { imageDataUrl: canvas.toDataURL("image/jpeg", 0.82) });
+        } else {
+          updateQuestion(idx, { imageDataUrl: rawUrl });
+        }
+      };
+      img.onerror = () => updateQuestion(idx, { imageDataUrl: rawUrl });
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
   };
 
   const moveQuestion = (idx: number, dir: -1 | 1) => {
@@ -185,9 +224,11 @@ export default function TeacherAssignmentsPage() {
   const removeQuestion = (idx: number) => {
     if (questions.length <= 1) return;
     setQuestions((prev) =>
-      prev
-        .filter((_, i) => i !== idx)
-        .map((q, i) => ({ ...q, sequence: i + 1 }))
+      distributeQuestionScores(
+        prev
+          .filter((_, i) => i !== idx)
+          .map((q, i) => ({ ...q, sequence: i + 1 }))
+      )
     );
   };
 
@@ -751,21 +792,9 @@ export default function TeacherAssignmentsPage() {
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <label className="text-[11px] font-bold text-[var(--pk-muted)]">
-                              Skor Maks:
-                            </label>
-                            <input
-                              type="number"
-                              min={1}
-                              max={1000}
-                              value={q.maxScore}
-                              onChange={(e) =>
-                                updateQuestion(idx, {
-                                  maxScore: Number(e.target.value),
-                                })
-                              }
-                              className="w-20 px-2 py-1 rounded-lg border border-[var(--pk-border)] bg-[var(--pk-surface)] text-xs font-bold text-[var(--pk-text)]"
-                            />
+                            <span className="px-2.5 py-1 rounded-lg bg-[var(--pk-surface)] border border-[var(--pk-border)] text-[11px] font-bold text-[var(--pk-primary)]">
+                              Skor Otomatis: {q.maxScore}
+                            </span>
                             <button
                               type="button"
                               onClick={() => moveQuestion(idx, -1)}
@@ -806,6 +835,41 @@ export default function TeacherAssignmentsPage() {
                           className="w-full px-3.5 py-2 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-surface)] text-xs text-[var(--pk-text)]"
                           required
                         />
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--pk-border)] bg-[var(--pk-surface)] hover:border-[var(--pk-primary)] text-[11px] font-bold text-[var(--pk-text)] cursor-pointer">
+                            <ImageIcon className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
+                            <span>{q.imageDataUrl ? "Ganti Gambar Soal" : "Tambah Gambar / Ilustrasi Soal"}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                handleQuestionImageUpload(idx, e.target.files?.[0]);
+                                e.target.value = "";
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                          {q.imageDataUrl && (
+                            <button
+                              type="button"
+                              onClick={() => updateQuestion(idx, { imageDataUrl: undefined })}
+                              className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-[11px] font-bold hover:bg-rose-50 cursor-pointer"
+                            >
+                              Hapus Gambar
+                            </button>
+                          )}
+                        </div>
+                        {q.imageDataUrl && (
+                          <div className="rounded-xl border border-[var(--pk-border)] bg-[var(--pk-surface)] p-2 inline-block">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={q.imageDataUrl}
+                              alt={`Ilustrasi Soal ${idx + 1}`}
+                              className="max-h-44 rounded-lg object-contain"
+                            />
+                          </div>
+                        )}
 
                         {q.questionType === "multiple_choice" && (
                           <div className="space-y-2">
