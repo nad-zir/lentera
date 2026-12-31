@@ -1,4 +1,4 @@
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchPortalMe } from "@/lib/supabase/portal-me-cache";
 
 export interface TeacherAssignedClass {
   id: string;
@@ -25,30 +25,9 @@ export function getCachedTeacherAssignments(): TeacherAssignedClass[] {
 }
 
 export async function fetchTeacherAssignments(): Promise<TeacherAssignedClass[]> {
-  const client = getSupabaseBrowserClient();
-  if (!client) return getCachedTeacherAssignments();
+  const json = await fetchPortalMe();
+  if (!json) return getCachedTeacherAssignments();
 
-  let { data } = await client.auth.getSession();
-  let token = data.session?.access_token;
-
-  if (!token) {
-    // Tunggu sebentar jika sesi Supabase sedang dipulihkan saat page load
-    await new Promise((r) => setTimeout(r, 350));
-    const retry = await client.auth.getSession();
-    token = retry.data.session?.access_token;
-  }
-
-  if (!token) return getCachedTeacherAssignments();
-
-  const res = await fetch("/api/portal/me", {
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) return getCachedTeacherAssignments();
-
-  const json = (await res.json()) as {
-    teacherData?: { classes?: TeacherAssignedClass[] };
-  };
   const classes = json.teacherData?.classes ?? [];
   if (typeof window !== "undefined") {
     try {

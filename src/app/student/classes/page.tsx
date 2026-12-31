@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchPortalMe } from "@/lib/supabase/portal-me-cache";
 import {
   isMaterialVisibleToStudent,
   getYoutubeEmbedUrl,
@@ -220,24 +221,16 @@ export default function StudentClassesPage() {
       }
       if (!token) return;
 
-      const [meRes, matRes] = await Promise.all([
-        fetch("/api/portal/me", {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+      const [meJson, matRes] = await Promise.all([
+        fetchPortalMe(manualRefresh),
         fetch("/api/materials", {
           cache: "no-store",
           headers: { Authorization: `Bearer ${token}` },
         }),
       ]);
 
-      if (meRes.ok) {
-        const meJson = (await meRes.json()) as {
-          studentData?: { classGroup?: string };
-        };
-        if (meJson.studentData?.classGroup) {
-          setStudentClassGroup(meJson.studentData.classGroup);
-        }
+      if (meJson?.studentData?.classGroup) {
+        setStudentClassGroup(meJson.studentData.classGroup);
       }
       if (matRes.ok) {
         const matJson = (await matRes.json()) as { materials?: MaterialRecord[] };

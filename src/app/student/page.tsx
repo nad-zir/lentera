@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchPortalMe } from "@/lib/supabase/portal-me-cache";
 import { BookOpen, Users, Award, Calendar, Clock, CheckCircle2, FileText, ArrowRight } from "lucide-react";
 
 const STUDENT_ROLES: UserRole[] = ["student"];
@@ -18,33 +18,15 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      const client = getSupabaseBrowserClient();
-      if (!client) return;
-      const { data } = await client.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      const res = await fetch("/api/portal/me", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok || !active) return;
-      const payload = (await res.json()) as {
-        profile?: { full_name?: string };
-        studentData?: {
-          classGroup: string;
-          level: string;
-          subjectsCount: number;
-        };
-      };
-      if (!active) return;
+    fetchPortalMe().then((payload) => {
+      if (!active || !payload) return;
       if (payload.profile?.full_name) setStudentName(payload.profile.full_name);
       if (payload.studentData) {
         setClassGroup(payload.studentData.classGroup);
         setLevel(payload.studentData.level);
         setSubjectsCount(payload.studentData.subjectsCount);
       }
-    }
-    load();
+    });
     return () => {
       active = false;
     };
@@ -216,7 +198,7 @@ export default function StudentDashboard() {
             {[
               { label: "Jadwal Pertemuan", href: "/student/meetings" },
               { label: "Nilai & Raport", href: "/student/grades" },
-              { label: "Profil & Ganti Password", href: "/student/profile" },
+              { label: "Kelas & Materi", href: "/student/classes" },
             ].map((item) => (
               <Link
                 key={item.label}

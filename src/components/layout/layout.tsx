@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Menu, X, Bell, KeyRound, UserCog, Camera } from "lucide-react";
 import { useTheme } from "@/lib/theme/theme-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchPortalMe, invalidatePortalMeCache } from "@/lib/supabase/portal-me-cache";
 import { clearBrowserSession } from "@/lib/auth/session-manager";
 import { Sidebar } from "./sidebar";
 
@@ -207,57 +208,31 @@ export function Layout({ children }: LayoutProps) {
           setIsCollapsed(storedCollapsed === "true");
         }
 
-        const client = getSupabaseBrowserClient();
-        if (client) {
-          const { data: sessionData } = await client.auth.getSession();
-          const token = sessionData.session?.access_token;
-          if (token) {
-            const res = await fetch("/api/portal/me", {
-              headers: { Authorization: `Bearer ${token}` },
-            });
-            if (res.ok) {
-              const payload = (await res.json()) as {
-                profile?: {
-                  full_name?: string;
-                  email?: string;
-                  role?: string;
-                  phone?: string | null;
-                  avatar_key?: string | null;
-                };
-                detail?: {
-                  employeeNumber?: string;
-                  gender?: string;
-                  birthDate?: string;
-                  title?: string;
-                };
-              };
-              if (active && payload.profile) {
-                if (payload.profile.full_name) {
-                  setUserName(payload.profile.full_name);
-                  setProfName(payload.profile.full_name);
-                  localStorage.setItem("user-name", payload.profile.full_name);
-                }
-                if (payload.profile.email) {
-                  setProfEmail(payload.profile.email);
-                }
-                if (payload.profile.role) {
-                  const r = String(payload.profile.role).toLowerCase();
-                  setUserRole(r);
-                  localStorage.setItem("user-role", r);
-                }
-                if (payload.profile.avatar_key) {
-                  setUserAvatar(payload.profile.avatar_key);
-                  setProfAvatar(payload.profile.avatar_key);
-                }
-                setProfPhone(payload.profile.phone || "");
-                setProfGender((payload.detail?.gender as "" | "L" | "P") || "");
-                setProfBirthDate(payload.detail?.birthDate || "");
-                setProfNip(payload.detail?.employeeNumber || "");
-                setProfTitle(payload.detail?.title || "");
-                setIsAuthenticated(true);
-              }
-            }
+        const payload = await fetchPortalMe();
+        if (active && payload?.profile) {
+          if (payload.profile.full_name) {
+            setUserName(payload.profile.full_name);
+            setProfName(payload.profile.full_name);
+            localStorage.setItem("user-name", payload.profile.full_name);
           }
+          if (payload.profile.email) {
+            setProfEmail(payload.profile.email);
+          }
+          if (payload.profile.role) {
+            const r = String(payload.profile.role).toLowerCase();
+            setUserRole(r);
+            localStorage.setItem("user-role", r);
+          }
+          if (payload.profile.avatar_key) {
+            setUserAvatar(payload.profile.avatar_key);
+            setProfAvatar(payload.profile.avatar_key);
+          }
+          setProfPhone(payload.profile.phone || "");
+          setProfGender((payload.detail?.gender as "" | "L" | "P") || "");
+          setProfBirthDate(payload.detail?.birthDate || "");
+          setProfNip(payload.detail?.employeeNumber || "");
+          setProfTitle(payload.detail?.title || "");
+          setIsAuthenticated(true);
         }
       } catch {
         if (active) {
@@ -316,6 +291,7 @@ export function Layout({ children }: LayoutProps) {
       // Abaikan jika signOut gagal saat mode demo/offline
     }
     clearBrowserSession();
+    invalidatePortalMeCache();
     updateUser("guest");
     window.location.href = "/auth/login";
   };

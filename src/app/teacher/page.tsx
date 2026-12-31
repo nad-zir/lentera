@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchPortalMe } from "@/lib/supabase/portal-me-cache";
 import {
   BookOpen,
   Users,
@@ -42,25 +42,8 @@ export default function TeacherDashboard() {
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      const client = getSupabaseBrowserClient();
-      if (!client) return;
-      const { data } = await client.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      const res = await fetch("/api/portal/me", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok || !active) return;
-      const payload = (await res.json()) as {
-        profile?: { full_name?: string; email?: string };
-        teacherData?: {
-          activeClassesCount: number;
-          totalStudents: number;
-          classes: TeacherClassItem[];
-        };
-      };
-      if (!active) return;
+    fetchPortalMe().then((payload) => {
+      if (!active || !payload) return;
       if (payload.profile?.full_name) setTeacherName(payload.profile.full_name);
       if (payload.profile?.email) setTeacherEmail(payload.profile.email);
       if (payload.teacherData) {
@@ -68,8 +51,7 @@ export default function TeacherDashboard() {
         setTotalStudents(payload.teacherData.totalStudents);
         setClasses(payload.teacherData.classes);
       }
-    }
-    load();
+    });
     return () => {
       active = false;
     };
@@ -301,10 +283,10 @@ export default function TeacherDashboard() {
             </div>
           </div>
           <Link
-            href="/teacher/profile"
+            href="/teacher/classes"
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--pk-border)] hover:border-[var(--pk-primary)] text-xs font-bold text-[var(--pk-text)]"
           >
-            Perbarui Profil &amp; Password
+            Lihat Kelas Saya
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
