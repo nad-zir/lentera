@@ -602,8 +602,8 @@ export default function TeacherMaterialsPage() {
               filteredMaterials.map((m, idx) => (
               <div
                 key={m.id}
-                style={{ top: `${Math.min(idx, 5) * 14 + 78}px`, zIndex: idx + 1 }}
-                className="sticky bg-[var(--pk-surface)] p-6 rounded-3xl border border-[var(--pk-border)] shadow-md hover:shadow-xl transition-all duration-200 space-y-4"
+                style={{ top: `${Math.min(idx, 4) * 6 + 68}px`, zIndex: idx + 1 }}
+                className="sticky bg-[var(--pk-surface)] p-5 sm:p-6 rounded-3xl border border-[var(--pk-border)] shadow-md hover:shadow-xl transition-all duration-200 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="space-y-1">
