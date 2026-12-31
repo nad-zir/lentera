@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
-  createSupabaseUserClient,
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
+import { getVerifiedApiAuth } from "@/lib/supabase/api-auth-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +18,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
   }
 
-  const userClient = createSupabaseUserClient(token);
-  const { data: userData, error: userErr } = await userClient.auth.getUser();
-  if (userErr || !userData.user) {
+  const verified = await getVerifiedApiAuth(token);
+  if (!verified) {
     return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
   }
 
@@ -28,7 +27,7 @@ export async function GET(request: Request) {
   const { data: profile } = await admin
     .from("profiles")
     .select("id, full_name, email, role, phone, avatar_key, is_active")
-    .eq("id", userData.user.id)
+    .eq("id", verified.userId)
     .maybeSingle();
 
   if (!profile || !profile.is_active) {
@@ -201,9 +200,8 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
   }
 
-  const userClient = createSupabaseUserClient(token);
-  const { data: userData, error: userErr } = await userClient.auth.getUser();
-  if (userErr || !userData.user) {
+  const verified = await getVerifiedApiAuth(token);
+  if (!verified) {
     return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
   }
 
@@ -233,7 +231,7 @@ export async function PATCH(request: Request) {
   const { data: existingProfile } = await admin
     .from("profiles")
     .select("id, role")
-    .eq("id", userData.user.id)
+    .eq("id", verified.userId)
     .maybeSingle();
 
   if (!existingProfile) {
@@ -251,7 +249,7 @@ export async function PATCH(request: Request) {
   const { error: profErr } = await admin
     .from("profiles")
     .update(profileUpdates)
-    .eq("id", userData.user.id);
+    .eq("id", verified.userId);
 
   if (profErr) {
     return NextResponse.json({ error: profErr.message }, { status: 400 });
@@ -261,7 +259,7 @@ export async function PATCH(request: Request) {
     const { data: tp } = await admin
       .from("teacher_profiles")
       .select("id")
-      .eq("profile_id", userData.user.id)
+      .eq("profile_id", verified.userId)
       .maybeSingle();
 
     if (tp) {
@@ -277,7 +275,7 @@ export async function PATCH(request: Request) {
         .eq("id", tp.id);
     } else {
       await admin.from("teacher_profiles").insert({
-        profile_id: userData.user.id,
+        profile_id: verified.userId,
         full_name: fullName,
         role: existingProfile.role,
         employee_number: employeeNumber,
@@ -294,7 +292,7 @@ export async function PATCH(request: Request) {
         gender,
         birth_date: birthDate,
       })
-      .eq("profile_id", userData.user.id);
+      .eq("profile_id", verified.userId);
   }
 
   return NextResponse.json({ updated: true });

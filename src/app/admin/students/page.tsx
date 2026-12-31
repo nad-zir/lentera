@@ -12,8 +12,9 @@ import {
   parseCsvRecords,
   downloadCsvFile,
 } from "@/lib/supabase/admin-fetch";
-import { Users, ArrowRightLeft, Search, Plus, Trash2, Pencil, Download, Upload } from "lucide-react";
+import { Users, ArrowRightLeft, Search, Plus, Trash2, Pencil, Download, Upload, RefreshCw } from "lucide-react";
 import { ScrollSelect } from "@/components/ui/scroll-select";
+import { TablePagination } from "@/components/ui/table-pagination";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
 
@@ -48,9 +49,15 @@ export default function AdminStudentsPage() {
   const [editClass, setEditClass] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [pageSize, setPageSize] = useState(20);
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const loadStudents = () => {
-    fetchAdminMasterData<{ students: StudentRecord[]; classNames: string[] }>("students").then((data) => {
+  const loadStudents = async (manualRefresh = false) => {
+    if (manualRefresh) setIsRefreshing(true);
+    try {
+      const data = await fetchAdminMasterData<{ students: StudentRecord[]; classNames: string[] }>("students");
       if (!data) return;
       setStudents(data.students);
       setClassNames(data.classNames);
@@ -58,7 +65,10 @@ export default function AdminStudentsPage() {
         setTargetClass((prev) => prev || data.classNames[0]);
         setNewClass((prev) => prev || data.classNames[0]);
       }
-    });
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
   };
 
   useEffect(() => {
@@ -187,6 +197,13 @@ export default function AdminStudentsPage() {
     );
   });
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedStudents = filtered.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize
+  );
+
   const handleMoveClass = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!movingStudent) return;
@@ -230,6 +247,15 @@ export default function AdminStudentsPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadStudents(true)}
+                disabled={isRefreshing}
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] font-bold text-xs hover:border-[var(--pk-primary)] cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 text-[var(--pk-primary)] ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Menyegarkan..." : "Muat Ulang"}
+              </button>
               <button
                 type="button"
                 onClick={handleExportCsv}
@@ -281,7 +307,10 @@ export default function AdminStudentsPage() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   placeholder="Cari NIS, nama, atau rombel..."
                   className="w-full pl-10 pr-4 py-2 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-xs font-medium text-[var(--pk-text)] focus:outline-none focus:border-[var(--pk-primary)]"
                 />
@@ -302,7 +331,20 @@ export default function AdminStudentsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--pk-border)] text-sm font-medium">
-                  {filtered.map((s) => (
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={7} className="p-8 text-center text-xs text-[var(--pk-muted)]">
+                        Memuat data siswa dari database...
+                      </td>
+                    </tr>
+                  ) : paginatedStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="p-8 text-center text-xs text-[var(--pk-muted)]">
+                        Tidak ada data siswa yang sesuai.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedStudents.map((s) => (
                     <tr key={s.id} className="hover:bg-[var(--pk-hover)] transition-colors">
                       <td className="p-4 font-bold text-[var(--pk-muted)]">{s.studentNumber}</td>
                       <td className="p-4 font-bold text-[var(--pk-text)]">{s.fullName}</td>
@@ -361,10 +403,22 @@ export default function AdminStudentsPage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              totalItems={filtered.length}
+              pageSize={pageSize}
+              currentPage={safePage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+              onPageChange={setCurrentPage}
+              label="siswa"
+            />
           </div>
 
           {showAddModal && (

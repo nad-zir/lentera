@@ -12,6 +12,7 @@ export async function fetchAdminMasterData<T>(scope: string): Promise<T | null> 
   if (!token) return null;
 
   const res = await fetch(`/api/admin/master-data?scope=${encodeURIComponent(scope)}`, {
+    cache: "no-store",
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) return null;

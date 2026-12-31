@@ -27,7 +27,9 @@ import {
   UserX,
   Trash2,
   KeyRound,
+  RefreshCw,
 } from "lucide-react";
+import { TablePagination } from "@/components/ui/table-pagination";
 
 const ADMIN_ROLES: UserRole[] = ["admin"];
 
@@ -57,22 +59,33 @@ export default function AdminUsersPage() {
   const [newRegRole, setNewRegRole] = useState<"student" | "teacher">("student");
   const [newRegDesc, setNewRegDesc] = useState("");
   const [newRegLimit, setNewRegLimit] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [pageSize, setPageSize] = useState(20);
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const loadUsers = () => {
-    fetchAdminMasterData<{ users: ManagedUser[] }>("users").then((data) => {
-      if (data?.users) setUsers(data.users);
-    });
+  const loadUsers = async () => {
+    const data = await fetchAdminMasterData<{ users: ManagedUser[] }>("users");
+    if (data?.users) setUsers(data.users);
   };
 
-  const loadRegCodes = () => {
-    fetchAdminMasterData<{ codes: RegistrationCodeItem[] }>("registration-codes").then((data) => {
-      if (data?.codes) setRegCodes(data.codes);
-    });
+  const loadRegCodes = async () => {
+    const data = await fetchAdminMasterData<{ codes: RegistrationCodeItem[] }>("registration-codes");
+    if (data?.codes) setRegCodes(data.codes);
+  };
+
+  const loadAll = async (manualRefresh = false) => {
+    if (manualRefresh) setIsRefreshing(true);
+    try {
+      await Promise.all([loadUsers(), loadRegCodes()]);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
   };
 
   useEffect(() => {
-    loadUsers();
-    loadRegCodes();
+    loadAll(false);
   }, []);
 
   const handleCreateRegCode = async (e: React.FormEvent) => {
@@ -177,6 +190,13 @@ export default function AdminUsersPage() {
       !q || u.fullName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
     return matchesRole && matchesSearch;
   });
+
+  const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const safeUserPage = Math.min(currentPage, totalUserPages);
+  const paginatedUsers = filteredUsers.slice(
+    (safeUserPage - 1) * pageSize,
+    safeUserPage * pageSize
+  );
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -313,6 +333,15 @@ export default function AdminUsersPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadAll(true)}
+                disabled={isRefreshing}
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] font-bold text-xs hover:border-[var(--pk-primary)] cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 text-[var(--pk-primary)] ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Menyegarkan..." : "Muat Ulang"}
+              </button>
               <button
                 type="button"
                 onClick={handleClearNonAdminUsers}
@@ -574,7 +603,10 @@ export default function AdminUsersPage() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   placeholder="Cari nama atau email..."
                   className="w-full pl-10 pr-4 py-2 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-xs font-medium text-[var(--pk-text)] focus:outline-none focus:border-[var(--pk-primary)]"
                 />
@@ -585,7 +617,10 @@ export default function AdminUsersPage() {
                   <button
                     key={r}
                     type="button"
-                    onClick={() => setRoleFilter(r)}
+                    onClick={() => {
+                      setRoleFilter(r);
+                      setCurrentPage(1);
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       roleFilter === r
                         ? "bg-[var(--pk-primary)] text-white"
@@ -610,7 +645,20 @@ export default function AdminUsersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--pk-border)] text-sm font-medium">
-                  {filteredUsers.map((u) => (
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={5} className="p-8 text-center text-xs text-[var(--pk-muted)]">
+                        Memuat data pengguna dari database...
+                      </td>
+                    </tr>
+                  ) : paginatedUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="p-8 text-center text-xs text-[var(--pk-muted)]">
+                        Tidak ada akun pengguna yang sesuai.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedUsers.map((u) => (
                     <tr key={u.id} className="hover:bg-[var(--pk-hover)] transition-colors">
                       <td className="p-4 font-bold text-[var(--pk-text)]">{u.fullName}</td>
                       <td className="p-4 text-[var(--pk-muted)]">{u.email}</td>
@@ -651,10 +699,22 @@ export default function AdminUsersPage() {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              totalItems={filteredUsers.length}
+              pageSize={pageSize}
+              currentPage={safeUserPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+              onPageChange={setCurrentPage}
+              label="pengguna"
+            />
           </div>
 
           {/* Modal Tambah Akun */}

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
-  createSupabaseUserClient,
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
+import { getVerifiedApiAuth } from "@/lib/supabase/api-auth-cache";
 import {
   validateMaterialPayload,
   type MaterialAttachmentInput,
@@ -29,28 +29,21 @@ async function getAuthContext(request: Request) {
     };
   }
 
-  const userClient = createSupabaseUserClient(token);
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
+  const verified = await getVerifiedApiAuth(token);
+  if (!verified) {
     return {
       error: NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 }),
     };
   }
 
-  const admin = createSupabaseAdminClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", userData.user.id)
-    .maybeSingle();
-
-  if (!profile || !profile.is_active) {
+  if (!verified.isActive) {
     return {
       error: NextResponse.json({ error: "Akun tidak aktif." }, { status: 403 }),
     };
   }
 
-  return { admin, userId: userData.user.id, role: profile.role as string };
+  const admin = createSupabaseAdminClient();
+  return { admin, userId: verified.userId, role: verified.role };
 }
 
 export async function GET(request: Request) {

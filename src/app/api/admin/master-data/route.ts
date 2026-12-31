@@ -2,9 +2,11 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
-  createSupabaseUserClient,
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
+import { getVerifiedApiAuth } from "@/lib/supabase/api-auth-cache";
+
+export const dynamic = "force-dynamic";
 
 async function requireAdminOrPrincipal(request: Request) {
   if (!isSupabaseServerConfigured()) {
@@ -29,25 +31,16 @@ async function requireAdminOrPrincipal(request: Request) {
     };
   }
 
-  const userClient = createSupabaseUserClient(token);
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
+  const verified = await getVerifiedApiAuth(token);
+  if (!verified) {
     return {
       error: NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 }),
     };
   }
 
-  const admin = createSupabaseAdminClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", userData.user.id)
-    .maybeSingle();
-
   if (
-    !profile ||
-    !profile.is_active ||
-    (profile.role !== "admin" && profile.role !== "principal")
+    !verified.isActive ||
+    (verified.role !== "admin" && verified.role !== "principal")
   ) {
     return {
       error: NextResponse.json(
@@ -57,7 +50,8 @@ async function requireAdminOrPrincipal(request: Request) {
     };
   }
 
-  return { admin, role: profile.role as string, userId: userData.user.id };
+  const admin = createSupabaseAdminClient();
+  return { admin, role: verified.role, userId: verified.userId };
 }
 
 export async function GET(request: Request) {
@@ -308,38 +302,6 @@ export async function GET(request: Request) {
         description: s.description || "",
         isActive: s.is_active,
       })),
-    });
-  }
-
-  if (scope === "ai-logs") {
-    if (auth.role !== "admin") {
-      return NextResponse.json({ error: "Hanya admin yang dapat melihat log AI." }, { status: 403 });
-    }
-    const { data, error } = await admin
-      .from("ai_generation_logs")
-      .select(
-        "id, teacher_id, model_name, feature_type, prompt_summary, result_preview, status, key_label, created_at, profiles(full_name)"
-      )
-      .order("created_at", { ascending: false })
-      .limit(100);
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-
-    return NextResponse.json({
-      logs: (data ?? []).map((row) => {
-        const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-        return {
-          id: row.id,
-          teacherName: prof?.full_name || "Guru",
-          modelName: row.model_name,
-          featureType: row.feature_type,
-          promptSummary: row.prompt_summary,
-          resultPreview: row.result_preview,
-          status: row.status,
-          keyLabel: row.key_label,
-          createdAt: row.created_at,
-        };
-      }),
     });
   }
 

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
-  createSupabaseUserClient,
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
+import { getVerifiedApiAuth } from "@/lib/supabase/api-auth-cache";
 import { validateChapterPayload } from "@/lib/validation/chapters";
 
 export const dynamic = "force-dynamic";
@@ -31,26 +31,17 @@ async function requireTeacherOrAdmin(request: Request): Promise<
     };
   }
 
-  const userClient = createSupabaseUserClient(token);
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
+  const verified = await getVerifiedApiAuth(token);
+  if (!verified) {
     return {
       ok: false,
       response: NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 }),
     };
   }
 
-  const admin = createSupabaseAdminClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", userData.user.id)
-    .maybeSingle();
-
   if (
-    !profile ||
-    !profile.is_active ||
-    (profile.role !== "teacher" && profile.role !== "admin")
+    !verified.isActive ||
+    (verified.role !== "teacher" && verified.role !== "admin")
   ) {
     return {
       ok: false,
@@ -61,7 +52,7 @@ async function requireTeacherOrAdmin(request: Request): Promise<
     };
   }
 
-  return { ok: true, userId: userData.user.id, role: profile.role };
+  return { ok: true, userId: verified.userId, role: verified.role };
 }
 
 export async function GET(request: Request) {
