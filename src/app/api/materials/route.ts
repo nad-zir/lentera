@@ -191,6 +191,93 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
   }
 
+  if (body.action === "copy") {
+    const sourceId = typeof body.sourceMaterialId === "string" ? body.sourceMaterialId : "";
+    const targetClassNames = Array.isArray(body.classGroups)
+      ? body.classGroups.filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+      : [];
+
+    if (!sourceId || targetClassNames.length === 0) {
+      return NextResponse.json(
+        { error: "Materi sumber dan minimal 1 kelas tujuan wajib dipilih." },
+        { status: 400 }
+      );
+    }
+
+    const { data: sourceMat, error: srcErr } = await admin
+      .from("learning_materials")
+      .select(
+        "id, chapter_id, teacher_id, title, content, release_at, status, material_attachments(attachment_type, title, object_key, external_url, mime_type, file_size_bytes), lesson_schedules(meeting_no, start_at, end_at)"
+      )
+      .eq("id", sourceId)
+      .maybeSingle();
+
+    if (srcErr || !sourceMat) {
+      return NextResponse.json({ error: "Materi sumber tidak ditemukan." }, { status: 404 });
+    }
+    if (role === "teacher" && sourceMat.teacher_id !== userId) {
+      return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+    }
+
+    const { data: targetClasses } = await admin
+      .from("class_groups")
+      .select("id, name")
+      .in("name", targetClassNames);
+
+    if (!targetClasses || targetClasses.length === 0) {
+      return NextResponse.json({ error: "Kelas tujuan tidak ditemukan." }, { status: 404 });
+    }
+
+    const scheds = Array.isArray(sourceMat.lesson_schedules) ? sourceMat.lesson_schedules : [];
+    const baseSched = scheds[0];
+    const atts = Array.isArray(sourceMat.material_attachments)
+      ? sourceMat.material_attachments
+      : [];
+
+    let copiedCount = 0;
+    for (const cg of targetClasses) {
+      const { data: cloned, error: cloneErr } = await admin
+        .from("learning_materials")
+        .insert({
+          chapter_id: sourceMat.chapter_id,
+          teacher_id: userId,
+          title: sourceMat.title,
+          content: sourceMat.content,
+          release_at: sourceMat.release_at,
+          status: sourceMat.status,
+        })
+        .select("id")
+        .single();
+
+      if (cloneErr || !cloned) continue;
+
+      await admin.from("lesson_schedules").insert({
+        material_id: cloned.id,
+        class_group_id: cg.id,
+        meeting_no: baseSched?.meeting_no ?? 1,
+        start_at: baseSched?.start_at ?? new Date().toISOString(),
+        end_at: baseSched?.end_at ?? new Date(Date.now() + 90 * 60_000).toISOString(),
+      });
+
+      if (atts.length > 0) {
+        await admin.from("material_attachments").insert(
+          atts.map((att) => ({
+            material_id: cloned.id,
+            attachment_type: att.attachment_type,
+            title: att.title,
+            object_key: att.object_key,
+            external_url: att.external_url,
+            mime_type: att.mime_type,
+            file_size_bytes: att.file_size_bytes,
+          }))
+        );
+      }
+      copiedCount++;
+    }
+
+    return NextResponse.json({ copiedCount }, { status: 201 });
+  }
+
   const attachments = Array.isArray(body.attachments)
     ? (body.attachments as MaterialAttachmentInput[])
     : [];

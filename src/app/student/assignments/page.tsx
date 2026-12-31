@@ -150,6 +150,14 @@ export default function StudentAssignmentsPage() {
     const aiFeedbackNotes: string[] = [];
 
     if (summary.pendingManualCount > 0) {
+      const client = getSupabaseBrowserClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      const aiHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) aiHeaders.Authorization = `Bearer ${token}`;
+
       const manualQuestions = activeAssessment.questions.filter(
         (q) => q.questionType === "essay" || q.questionType === "custom"
       );
@@ -160,7 +168,7 @@ export default function StudentAssignmentsPage() {
         try {
           const res = await fetch("/api/ai/generate", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: aiHeaders,
             body: JSON.stringify({
               featureType: "grading_assist",
               subject: activeAssessment.subject,

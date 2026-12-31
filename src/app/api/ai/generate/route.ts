@@ -676,41 +676,67 @@ export async function POST(request: Request) {
       ? authHeader.slice(7).trim()
       : "";
 
-    if (token) {
-      const userClient = createSupabaseUserClient(token);
-      const { data: userData } = await userClient.auth.getUser();
-      if (userData.user) {
-        const admin = createSupabaseAdminClient();
-        const { data: profile } = await admin
-          .from("profiles")
-          .select("role, is_active")
-          .eq("id", userData.user.id)
-          .maybeSingle();
+    if (!token) {
+      return NextResponse.json(
+        { error: "Autentikasi diperlukan untuk menggunakan AI Generator." },
+        { status: 401 }
+      );
+    }
 
-        if (
-          profile &&
-          profile.is_active &&
-          (profile.role === "teacher" || profile.role === "admin")
-        ) {
-          teacherId = userData.user.id;
-          const { data: dbKeys } = await admin
-            .from("ai_provider_keys")
-            .select("id, label, provider, api_key_secret, base_url, model_name")
-            .eq("is_active", true)
-            .order("priority", { ascending: true });
+    const userClient = createSupabaseUserClient(token);
+    const { data: userData, error: userErr } = await userClient.auth.getUser();
+    if (userErr || !userData.user) {
+      return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
+    }
 
-          if (dbKeys && dbKeys.length > 0) {
-            candidates = dbKeys.map((k) => ({
-              id: k.id,
-              label: k.label,
-              provider: (k.provider as AiProviderType) || "google-gemini",
-              apiKey: k.api_key_secret || "",
-              baseUrl: k.base_url || DEFAULT_GEMINI_BASE_URL,
-              modelName: k.model_name || "gemini-2.5-flash",
-            }));
-          }
-        }
-      }
+    const admin = createSupabaseAdminClient();
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("role, is_active")
+      .eq("id", userData.user.id)
+      .maybeSingle();
+
+    if (!profile || !profile.is_active) {
+      return NextResponse.json({ error: "Akun tidak aktif." }, { status: 403 });
+    }
+
+    if (
+      profile.role === "student" &&
+      check.data.featureType !== "grading_assist"
+    ) {
+      return NextResponse.json(
+        { error: "Hanya guru atau admin yang dapat menggunakan fitur ini." },
+        { status: 403 }
+      );
+    }
+
+    if (
+      profile.role !== "teacher" &&
+      profile.role !== "admin" &&
+      profile.role !== "student"
+    ) {
+      return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+    }
+
+    if (profile.role === "teacher" || profile.role === "admin") {
+      teacherId = userData.user.id;
+    }
+
+    const { data: dbKeys } = await admin
+      .from("ai_provider_keys")
+      .select("id, label, provider, api_key_secret, base_url, model_name")
+      .eq("is_active", true)
+      .order("priority", { ascending: true });
+
+    if (dbKeys && dbKeys.length > 0) {
+      candidates = dbKeys.map((k) => ({
+        id: k.id,
+        label: k.label,
+        provider: (k.provider as AiProviderType) || "google-gemini",
+        apiKey: k.api_key_secret || "",
+        baseUrl: k.base_url || DEFAULT_GEMINI_BASE_URL,
+        modelName: k.model_name || "gemini-2.5-flash",
+      }));
     }
   }
 

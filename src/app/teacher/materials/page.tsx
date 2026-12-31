@@ -38,6 +38,7 @@ import {
   Trash2,
   Upload,
   Sparkles,
+  Copy,
   X,
 } from "lucide-react";
 
@@ -105,6 +106,52 @@ export default function TeacherMaterialsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [filterClassGroup, setFilterClassGroup] = useState<string>("Semua");
   const [filterSubject, setFilterSubject] = useState<string>("Semua");
+  const [copySource, setCopySource] = useState<MaterialRecord | null>(null);
+  const [copyTargets, setCopyTargets] = useState<string[]>([]);
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const [isCopying, setIsCopying] = useState(false);
+
+  const handleCopyMaterial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!copySource || copyTargets.length === 0) return;
+    setIsCopying(true);
+    setCopyNotice(null);
+    try {
+      const client = getSupabaseBrowserClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      if (!token) return;
+
+      const res = await fetch("/api/materials", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: "copy",
+          sourceMaterialId: copySource.id,
+          classGroups: copyTargets,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        copiedCount?: number;
+        error?: string;
+      };
+      if (res.ok) {
+        setCopyNotice(
+          `Materi "${copySource.title}" berhasil disalin ke ${json.copiedCount ?? copyTargets.length} kelas.`
+        );
+        setCopySource(null);
+        setCopyTargets([]);
+        await loadServerMaterials();
+      } else {
+        setFormError(json.error || "Gagal menyalin materi.");
+      }
+    } finally {
+      setIsCopying(false);
+    }
+  };
 
   const loadServerMaterials = async () => {
     const client = getSupabaseBrowserClient();
@@ -451,6 +498,12 @@ export default function TeacherMaterialsPage() {
             </span>
           </div>
 
+          {copyNotice && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+              {copyNotice}
+            </div>
+          )}
+
           <div className="space-y-4 pb-16">
             {filteredMaterials.length === 0 ? (
               <div className="bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center space-y-2">
@@ -501,7 +554,18 @@ export default function TeacherMaterialsPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCopySource(m);
+                        setCopyTargets([]);
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-text)] hover:border-[var(--pk-primary)] cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
+                      Salin ke Kelas
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEditEditor(m)}
@@ -596,6 +660,103 @@ export default function TeacherMaterialsPage() {
             ))
             )}
           </div>
+
+          {copySource && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Salin Materi ke Kelas Lain"
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div className="bg-[var(--pk-surface)] border border-[var(--pk-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-lg font-bold text-[var(--pk-text)]">
+                      Salin Materi ke Kelas Lain
+                    </h3>
+                    <p className="text-xs text-[var(--pk-muted)] mt-0.5 truncate max-w-xs">
+                      {copySource.title}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCopySource(null)}
+                    className="p-1.5 rounded-lg text-[var(--pk-muted)] hover:bg-[var(--pk-hover)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleCopyMaterial} className="space-y-4">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[var(--pk-muted)] uppercase">
+                      Pilih Kelas Tujuan ({copyTargets.length} dipilih)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCopyTargets(
+                          classDropdownOptions.filter((c) => c !== copySource.classGroup)
+                        )
+                      }
+                      className="font-bold text-[var(--pk-primary)] hover:underline cursor-pointer"
+                    >
+                      Pilih Semua
+                    </button>
+                  </div>
+
+                  <div className="max-h-52 overflow-y-auto rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] p-2.5 grid grid-cols-2 gap-2">
+                    {classDropdownOptions
+                      .filter((c) => c !== copySource.classGroup)
+                      .map((cg) => {
+                        const checked = copyTargets.includes(cg);
+                        return (
+                          <label
+                            key={cg}
+                            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+                              checked
+                                ? "border-[var(--pk-primary)] bg-[var(--pk-primary)]/10 text-[var(--pk-primary)]"
+                                : "border-[var(--pk-border)] bg-[var(--pk-surface)] text-[var(--pk-text)]"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setCopyTargets((prev) =>
+                                  prev.includes(cg)
+                                    ? prev.filter((x) => x !== cg)
+                                    : [...prev, cg]
+                                )
+                              }
+                              className="accent-[var(--pk-primary)] rounded"
+                            />
+                            <span className="truncate">{cg}</span>
+                          </label>
+                        );
+                      })}
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCopySource(null)}
+                      className="px-4 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-muted)] cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isCopying || copyTargets.length === 0}
+                      className="px-5 py-2 rounded-xl bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {isCopying ? "Menyalin..." : "Salin Materi"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
 
           {showEditor && (
             <div
