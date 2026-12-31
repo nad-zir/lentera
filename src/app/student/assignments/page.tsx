@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   ASSESSMENT_TYPE_LABELS,
   QUESTION_TYPE_LABELS,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/validation/assessments";
 import {
   loadSharedAssessments,
+  saveSharedAssessments,
   loadAssessmentAttempts,
   saveAssessmentAttempts,
   type AssessmentRecord,
@@ -45,8 +47,8 @@ function shuffleArray<T>(items: T[]): T[] {
 export default function StudentAssignmentsPage() {
   const [assessments, setAssessments] = useState<AssessmentRecord[]>([]);
   const [attempts, setAttempts] = useState<AssessmentAttemptRecord[]>([]);
-  const [studentId, setStudentId] = useState("demo-student");
-  const [studentName, setStudentName] = useState("Budi Santoso");
+  const [studentId, setStudentId] = useState("");
+  const [studentName, setStudentName] = useState("Murid");
   const [activeAssessment, setActiveAssessment] =
     useState<AssessmentRecord | null>(null);
   const [orderedQuestions, setOrderedQuestions] = useState<
@@ -65,12 +67,32 @@ export default function StudentAssignmentsPage() {
     } catch {
       // Abaikan jika localStorage tidak tersedia
     }
+
+    let active = true;
+    async function loadServerAssessments() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/assessments", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !active) return;
+      const json = (await res.json()) as { assessments?: AssessmentRecord[] };
+      if (active && Array.isArray(json.assessments)) {
+        setAssessments(json.assessments);
+        saveSharedAssessments(json.assessments);
+      }
+    }
+    loadServerAssessments();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const availableAssessments = assessments.filter(
-    (a) =>
-      a.classGroup === STUDENT_CLASS_GROUP &&
-      (a.status === "published" || a.status === "closed")
+    (a) => a.status === "published" || a.status === "closed"
   );
 
   const getMyAttempt = (assessmentId: string) =>

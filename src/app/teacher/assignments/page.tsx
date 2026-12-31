@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
 import { ScrollSelect } from "@/components/ui/scroll-select";
 import {
@@ -93,9 +94,27 @@ export default function TeacherAssignmentsPage() {
   const [manualScores, setManualScores] = useState<Record<string, string>>({});
   const [manualFeedbacks, setManualFeedbacks] = useState<Record<string, string>>({});
 
+  const loadServerAssessments = async () => {
+    const client = getSupabaseBrowserClient();
+    if (!client) return;
+    const { data } = await client.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    const res = await fetch("/api/assessments", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return;
+    const json = (await res.json()) as { assessments?: AssessmentRecord[] };
+    if (Array.isArray(json.assessments)) {
+      setAssessments(json.assessments);
+      saveSharedAssessments(json.assessments);
+    }
+  };
+
   useEffect(() => {
     setAssessments(loadSharedAssessments());
     setAttempts(loadAssessmentAttempts());
+    loadServerAssessments();
     fetchTeacherAssignments().then((rows) => {
       setAssignedClasses(rows);
       if (rows.length > 0) {
@@ -232,7 +251,7 @@ export default function TeacherAssignmentsPage() {
     );
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -254,34 +273,64 @@ export default function TeacherAssignmentsPage() {
       return;
     }
 
-    const record: AssessmentRecord = {
-      id: editingId || `asm-${Date.now()}`,
-      ...validation.data,
-    };
+    const client = getSupabaseBrowserClient();
+    const sessionRes = client ? await client.auth.getSession() : null;
+    const token = sessionRes?.data.session?.access_token;
+    if (!token) {
+      setFormError("Sesi autentikasi tidak ditemukan.");
+      return;
+    }
 
-    const updated = editingId
-      ? assessments.map((a) => (a.id === editingId ? record : a))
-      : [record, ...assessments];
+    const res = await fetch("/api/assessments", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        id: editingId || undefined,
+        ...validation.data,
+      }),
+    });
 
-    setAssessments(updated);
-    saveSharedAssessments(updated);
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setFormError(json.error || "Gagal menyimpan tugas ke database.");
+      return;
+    }
+
     setShowBuilder(false);
     setEditingId(null);
+    await loadServerAssessments();
   };
 
-  const cycleStatus = (id: string) => {
-    const updated = assessments.map((a) => {
-      if (a.id !== id) return a;
-      const next: AssessmentStatus =
-        a.status === "draft"
-          ? "published"
-          : a.status === "published"
-          ? "closed"
-          : "draft";
-      return { ...a, status: next };
-    });
-    setAssessments(updated);
-    saveSharedAssessments(updated);
+  const cycleStatus = async (id: string) => {
+    const target = assessments.find((a) => a.id === id);
+    if (!target) return;
+    const next: AssessmentStatus =
+      target.status === "draft"
+        ? "published"
+        : target.status === "published"
+        ? "closed"
+        : "draft";
+
+    const client = getSupabaseBrowserClient();
+    const sessionRes = client ? await client.auth.getSession() : null;
+    const token = sessionRes?.data.session?.access_token;
+    if (token) {
+      await fetch("/api/assessments", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...target,
+          status: next,
+        }),
+      });
+      await loadServerAssessments();
+    }
   };
 
   const handleSaveManualGrade = (attemptId: string) => {

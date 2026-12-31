@@ -25,12 +25,42 @@ export async function GET(request: Request) {
   const admin = createSupabaseAdminClient();
   const { data: profile } = await admin
     .from("profiles")
-    .select("id, full_name, email, role, is_active")
+    .select("id, full_name, email, role, phone, avatar_key, is_active")
     .eq("id", userData.user.id)
     .maybeSingle();
 
   if (!profile || !profile.is_active) {
     return NextResponse.json({ error: "Profil tidak ditemukan atau nonaktif." }, { status: 403 });
+  }
+
+  let detail: Record<string, unknown> = {};
+  if (profile.role === "teacher" || profile.role === "principal") {
+    const { data: tp } = await admin
+      .from("teacher_profiles")
+      .select("employee_number, gender, birth_date, title")
+      .eq("profile_id", profile.id)
+      .maybeSingle();
+    if (tp) {
+      detail = {
+        employeeNumber: tp.employee_number || "",
+        gender: tp.gender || "",
+        birthDate: tp.birth_date || "",
+        title: tp.title || "",
+      };
+    }
+  } else if (profile.role === "student") {
+    const { data: sp } = await admin
+      .from("student_profiles")
+      .select("student_number, gender, birth_date")
+      .eq("profile_id", profile.id)
+      .maybeSingle();
+    if (sp) {
+      detail = {
+        studentNumber: sp.student_number || "",
+        gender: sp.gender || "",
+        birthDate: sp.birth_date || "",
+      };
+    }
   }
 
   if (profile.role === "teacher") {
@@ -93,6 +123,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       profile,
+      detail,
       teacherData: {
         activeClassesCount: classes.length,
         totalStudents,
@@ -124,6 +155,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       profile,
+      detail,
       studentData: {
         studentNumber: sp?.student_number || "-",
         classGroup: cg?.name || "Belum ditempatkan",
@@ -143,6 +175,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       profile,
+      detail,
       overview: {
         students: studentsRes.count ?? 0,
         teachers: teachersRes.count ?? 0,
@@ -152,5 +185,115 @@ export async function GET(request: Request) {
     });
   }
 
-  return NextResponse.json({ profile });
+  return NextResponse.json({ profile, detail });
+}
+
+export async function PATCH(request: Request) {
+  if (!isSupabaseServerConfigured()) {
+    return NextResponse.json({ error: "Supabase belum dikonfigurasi." }, { status: 503 });
+  }
+
+  const authHeader = request.headers.get("authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) {
+    return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
+  }
+
+  const userClient = createSupabaseUserClient(token);
+  const { data: userData, error: userErr } = await userClient.auth.getUser();
+  if (userErr || !userData.user) {
+    return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+  const phone = typeof body.phone === "string" ? body.phone.trim() || null : null;
+  const avatarKey =
+    body.avatarKey === null
+      ? null
+      : typeof body.avatarKey === "string"
+      ? body.avatarKey.trim() || null
+      : undefined;
+  const gender = body.gender === "L" || body.gender === "P" ? body.gender : null;
+  const birthDate =
+    typeof body.birthDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.birthDate.trim())
+      ? body.birthDate.trim()
+      : null;
+  const employeeNumber =
+    typeof body.employeeNumber === "string" ? body.employeeNumber.trim() || null : null;
+  const title = typeof body.title === "string" ? body.title.trim() || null : null;
+
+  if (fullName.length < 2) {
+    return NextResponse.json({ error: "Nama lengkap minimal 2 karakter." }, { status: 400 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: existingProfile } = await admin
+    .from("profiles")
+    .select("id, role")
+    .eq("id", userData.user.id)
+    .maybeSingle();
+
+  if (!existingProfile) {
+    return NextResponse.json({ error: "Profil tidak ditemukan." }, { status: 404 });
+  }
+
+  const profileUpdates: Record<string, unknown> = {
+    full_name: fullName,
+    phone,
+  };
+  if (avatarKey !== undefined) {
+    profileUpdates.avatar_key = avatarKey;
+  }
+
+  const { error: profErr } = await admin
+    .from("profiles")
+    .update(profileUpdates)
+    .eq("id", userData.user.id);
+
+  if (profErr) {
+    return NextResponse.json({ error: profErr.message }, { status: 400 });
+  }
+
+  if (existingProfile.role === "teacher" || existingProfile.role === "principal") {
+    const { data: tp } = await admin
+      .from("teacher_profiles")
+      .select("id")
+      .eq("profile_id", userData.user.id)
+      .maybeSingle();
+
+    if (tp) {
+      await admin
+        .from("teacher_profiles")
+        .update({
+          full_name: fullName,
+          employee_number: employeeNumber,
+          gender,
+          birth_date: birthDate,
+          title,
+        })
+        .eq("id", tp.id);
+    } else {
+      await admin.from("teacher_profiles").insert({
+        profile_id: userData.user.id,
+        full_name: fullName,
+        role: existingProfile.role,
+        employee_number: employeeNumber,
+        gender,
+        birth_date: birthDate,
+        title,
+      });
+    }
+  } else if (existingProfile.role === "student") {
+    await admin
+      .from("student_profiles")
+      .update({
+        full_name: fullName,
+        gender,
+        birth_date: birthDate,
+      })
+      .eq("profile_id", userData.user.id);
+  }
+
+  return NextResponse.json({ updated: true });
 }
