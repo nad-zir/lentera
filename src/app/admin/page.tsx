@@ -6,7 +6,7 @@ import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
-import { Users, Shield, BookOpen, Folder, ClipboardList, ArrowRight, TrendingUp, Activity } from "lucide-react";
+import { Users, Shield, BookOpen, Folder, ClipboardList, ArrowRight, TrendingUp, Activity, Sparkles, CheckCircle2, Layers } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin"];
 
@@ -157,6 +157,77 @@ export default function AdminDashboard() {
                 <ArrowRight className="w-3.5 h-3.5 text-[var(--pk-muted)] group-hover:text-[var(--pk-primary)] group-hover:translate-x-0.5 transition-all shrink-0" />
               </Link>
             ))}
+          </div>
+        </div>
+
+        {/* Bottom Bento Row: 3 Varied Tiles */}
+        <div className="md:col-span-4 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm flex flex-col justify-between space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[var(--pk-primary)]" />
+              Rasio &amp; Kapasitas
+            </h2>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700">Live</span>
+          </div>
+          <div className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="text-[var(--pk-muted)] font-medium">Rasio Siswa : Guru</span>
+              <span className="font-display font-extrabold text-[var(--pk-text)]">
+                {overview.stats.teachers > 0
+                  ? `${Math.round(overview.stats.students / overview.stats.teachers)} : 1`
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="text-[var(--pk-muted)] font-medium">Rata-rata Siswa / Rombel</span>
+              <span className="font-display font-extrabold text-[var(--pk-text)]">
+                {overview.stats.classes > 0
+                  ? `${Math.round(overview.stats.students / overview.stats.classes)} Siswa`
+                  : "—"}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="md:col-span-4 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm space-y-4">
+          <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[var(--pk-primary)]" />
+            Alur Operasional Admin
+          </h2>
+          <div className="space-y-2 text-xs">
+            <Link href="/admin/users" className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] transition-colors">
+              <span className="w-5 h-5 rounded-full bg-[var(--pk-primary)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">1</span>
+              <span className="font-semibold text-[var(--pk-text)] truncate">Kelola Akun &amp; Kode Daftar</span>
+            </Link>
+            <Link href="/admin/teachers" className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] transition-colors">
+              <span className="w-5 h-5 rounded-full bg-[var(--pk-primary)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">2</span>
+              <span className="font-semibold text-[var(--pk-text)] truncate">Plotting Guru, Mapel &amp; Rombel</span>
+            </Link>
+            <Link href="/admin/attendance" className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] transition-colors">
+              <span className="w-5 h-5 rounded-full bg-[var(--pk-primary)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">3</span>
+              <span className="font-semibold text-[var(--pk-text)] truncate">Rekap Presensi &amp; Log AI Guru</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="md:col-span-4 rounded-3xl p-6 pk-gradient-bg text-white shadow-md flex flex-col justify-between space-y-4">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-wider">
+              <Sparkles className="w-3 h-3" />
+              Sistem &amp; Keamanan
+            </span>
+            <h2 className="text-lg font-display font-extrabold">Kendali AI &amp; Backup</h2>
+            <p className="text-xs text-white/85 leading-relaxed">
+              Pantau kuota Gemini AI, riwayat generasi guru, serta cadangkan data terenkripsi secara berkala.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/ai-settings" className="px-3.5 py-2 rounded-xl bg-white text-[var(--pk-primary)] text-xs font-bold hover:bg-white/90 transition-colors">
+              Pengaturan AI
+            </Link>
+            <Link href="/admin/backup" className="px-3.5 py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-bold hover:bg-white/25 transition-colors">
+              Backup Data
+            </Link>
           </div>
         </div>
       </div>

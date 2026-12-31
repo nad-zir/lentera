@@ -244,10 +244,11 @@ Jika topik yang diberikan adalah ATMOSFER, materi harus benar-benar membahas atm
 
 FORMAT OUTPUT:
 - Langsung dimulai dengan subjudul pembahasan pertama (## ...).
+- Gunakan ## untuk subjudul utama dan ### untuk anak subjudul.
+- Gunakan **tebal** untuk istilah penting, __garis bawah__ untuk penekanan definisi kunci, dan *miring* untuk istilah ilmiah/asing.
 - Diikuti penjelasan dalam paragraf yang lengkap.
 - Gunakan subjudul berikutnya sesuai urutan pembahasan.
-- Gunakan daftar poin jika diperlukan.
-- Sertakan ilustrasi yang relevan jika fitur ilustrasi aktif.
+- Gunakan daftar poin (- atau 1.) jika diperlukan.
 - Akhiri dengan rangkuman materi (## Rangkuman).
 
 VALIDASI SEBELUM MENGIRIM HASIL:

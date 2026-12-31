@@ -7,6 +7,7 @@ import type { UserRole } from "@/lib/validation/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
 import { ScrollSelect } from "@/components/ui/scroll-select";
+import { RichMaterialContent } from "@/components/materials/rich-material-content";
 import {
   validateMaterialPayload,
   validateAttachmentFile,
@@ -591,8 +592,8 @@ export default function TeacherMaterialsPage() {
                   </div>
                 </div>
 
-                <div className="text-sm text-[var(--pk-text)] leading-relaxed whitespace-pre-line">
-                  {m.content}
+                <div className="max-h-60 overflow-y-auto pr-1">
+                  <RichMaterialContent content={m.content} />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--pk-muted)]">

@@ -149,6 +149,69 @@ export default function PrincipalDashboard() {
               ))}
             </div>
           </div>
+
+          {/* Bottom Bento Row: 3 Varied Tiles */}
+          <div className="md:col-span-4 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm space-y-3">
+            <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+              <BarChart className="w-4 h-4 text-[var(--pk-primary)]" />
+              Rasio Akademik PKBM
+            </h2>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+                <span className="text-[var(--pk-muted)]">Rasio Siswa : Guru</span>
+                <span className="font-display font-extrabold text-[var(--pk-text)]">
+                  {overview.teachers > 0
+                    ? `${Math.round(overview.students / overview.teachers)} : 1`
+                    : "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+                <span className="text-[var(--pk-muted)]">Rata-rata Siswa / Rombel</span>
+                <span className="font-display font-extrabold text-[var(--pk-text)]">
+                  {overview.classes > 0
+                    ? `${Math.round(overview.students / overview.classes)} Siswa`
+                    : "—"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="md:col-span-4 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm space-y-3">
+            <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+              <Camera className="w-4 h-4 text-[var(--pk-primary)]" />
+              Fokus Pengawasan
+            </h2>
+            <div className="space-y-2 text-xs">
+              <Link href="/principal/attendance" className="flex items-center justify-between p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)]">
+                <span className="font-semibold text-[var(--pk-text)]">Presensi Harian Tutor</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[var(--pk-muted)]" />
+              </Link>
+              <Link href="/principal/reports" className="flex items-center justify-between p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)]">
+                <span className="font-semibold text-[var(--pk-text)]">Laporan Statistik Belajar</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[var(--pk-muted)]" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="md:col-span-4 rounded-3xl p-6 pk-gradient-bg text-white shadow-md flex flex-col justify-between space-y-4">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-wider">
+                Tata Kelola Akademik
+              </span>
+              <h2 className="text-lg font-display font-extrabold">Evaluasi Rombel &amp; Mapel</h2>
+              <p className="text-xs text-white/85 leading-relaxed">
+                Tinjau distribusi guru, peserta didik, dan jadwal pertemuan aktif di seluruh jenjang PKBM.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/principal/classes" className="px-3.5 py-2 rounded-xl bg-white text-[var(--pk-primary)] text-xs font-bold hover:bg-white/90">
+                Data Kelas
+              </Link>
+              <Link href="/principal/meetings" className="px-3.5 py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-bold hover:bg-white/25">
+                Jadwal Pertemuan
+              </Link>
+            </div>
+          </div>
         </div>
       </Layout>
     </RoleGuard>

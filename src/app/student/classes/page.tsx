@@ -16,6 +16,7 @@ import {
   saveSharedMaterials,
   type MaterialRecord,
 } from "@/lib/storage/materials-store";
+import { RichMaterialContent } from "@/components/materials/rich-material-content";
 import {
   LayoutDashboard,
   BookOpen,
@@ -346,9 +347,7 @@ export default function StudentClassesPage() {
 
                       <div className="p-5 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)] space-y-4">
                         {paragraphs.length === 0 ? (
-                          <p className="text-sm text-[var(--pk-text)] leading-relaxed whitespace-pre-line">
-                            {activeMaterial.content}
-                          </p>
+                          <RichMaterialContent content={activeMaterial.content} />
                         ) : (
                           paragraphs.map((para, idx) => {
                             const paraNumber = idx + 1;
@@ -359,9 +358,7 @@ export default function StudentClassesPage() {
 
                             return (
                               <div key={paraNumber} className="space-y-3">
-                                <p className="text-sm text-[var(--pk-text)] leading-relaxed whitespace-pre-line">
-                                  {para}
-                                </p>
+                                <RichMaterialContent content={para} />
                                 {inlineAttachments.map((att, aIdx) => (
                                   <AttachmentPreviewCard
                                     key={att.id || `p-${paraNumber}-${aIdx}`}

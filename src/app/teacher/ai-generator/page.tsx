@@ -32,6 +32,7 @@ import {
   saveSharedAssessments,
   type AssessmentRecord,
 } from "@/lib/storage/assessments-store";
+import { RichMaterialContent } from "@/components/materials/rich-material-content";
 import {
   Sparkles,
   BookOpen,
@@ -467,37 +468,33 @@ export default function TeacherAiGeneratorPage() {
       <Layout>
         <div className="space-y-6">
           {/* Header */}
-          <div className="bg-[var(--pk-surface)] p-6 rounded-2xl shadow-sm border border-[var(--pk-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-display font-extrabold text-[var(--pk-text)] tracking-tight flex items-center gap-2">
-                <Sparkles className="w-6 h-6 text-[var(--pk-primary)] shrink-0" />
-                AI Generator (Google Gemini &amp; FreeAI)
-              </h1>
-              <p className="text-sm text-[var(--pk-muted)] mt-1">
-                Susun draft materi, gambar ilustrasi visual, dan soal beserta kunci/rubrik siap pakai untuk pembelajaran.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 text-xs font-bold">
-                {activeKeyCount} Key Gemini Aktif
-              </span>
-              {freeAiEnabled && (
-                <span className="px-3 py-1.5 rounded-xl bg-blue-500/10 text-blue-700 text-xs font-bold">
-                  FreeAI Cadangan Aktif
+          <div className="bg-[var(--pk-surface)] p-5 rounded-2xl shadow-sm border border-[var(--pk-border)] flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--pk-primary)]/10 text-[var(--pk-primary)] text-[11px] font-bold">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  AI Workspace Guru
                 </span>
-              )}
-            </div>
-          </div>
-
-          {/* Mandatory Draft Disclaimer */}
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs text-amber-800">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold">
-                Semua hasil AI selalu berupa DRAFT dan wajib ditinjau guru.
+                <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 text-[11px] font-bold">
+                  {activeKeyCount} Key Gemini Aktif
+                </span>
+                {freeAiEnabled && (
+                  <span className="px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-700 text-[11px] font-bold">
+                    FreeAI Cadangan Aktif
+                  </span>
+                )}
+              </div>
+              <h1 className="text-xl sm:text-2xl font-display font-extrabold text-[var(--pk-text)] tracking-tight">
+                Generator Materi &amp; Soal AI
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--pk-muted)]">
+                Susun draft materi ajar terstruktur (bold, italic, garis bawah, subjudul) serta soal evaluasi siap pakai.
               </p>
-              <p className="mt-0.5">
-                Saat Anda menekan &ldquo;Setujui &amp; Masukkan&rdquo;, draft otomatis tersimpan ke menu Materi atau Tugas dengan status <strong>Draft</strong> sehingga Anda dapat mengedit sebelum menerbitkan ke siswa.
+            </div>
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-[11px] text-amber-800 max-w-md shrink-0">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                <strong>Mode Draft Wajib Tinjau:</strong> Hasil AI berstatus <strong>Draft</strong> saat disetujui ke Materi atau Tugas agar dapat Anda sunting sebelum terbit.
               </p>
             </div>
           </div>
@@ -555,11 +552,11 @@ export default function TeacherAiGeneratorPage() {
             })}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Form Prompt */}
             <form
               onSubmit={handleGenerate}
-              className="bg-[var(--pk-surface)] p-6 rounded-2xl border border-[var(--pk-border)] shadow-sm space-y-4"
+              className="lg:col-span-5 bg-[var(--pk-surface)] p-5 rounded-2xl border border-[var(--pk-border)] shadow-sm space-y-4"
             >
               <h2 className="text-base font-display font-bold text-[var(--pk-text)]">
                 Parameter Input AI
@@ -773,12 +770,17 @@ export default function TeacherAiGeneratorPage() {
             </form>
 
             {/* Preview & Review Draft */}
-            <div className="bg-[var(--pk-surface)] p-6 rounded-2xl border border-[var(--pk-border)] shadow-sm flex flex-col justify-between space-y-4">
+            <div className="lg:col-span-7 bg-[var(--pk-surface)] p-5 rounded-2xl border border-[var(--pk-border)] shadow-sm flex flex-col justify-between space-y-4 min-h-[460px]">
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-display font-bold text-[var(--pk-text)]">
-                    Pratinjau &amp; Persetujuan Draft
-                  </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--pk-border)]">
+                  <div>
+                    <h2 className="text-base font-display font-bold text-[var(--pk-text)]">
+                      Pratinjau &amp; Persetujuan Draft
+                    </h2>
+                    <p className="text-[11px] text-[var(--pk-muted)]">
+                      Format teks (bold, italic, garis bawah, subjudul) tampil sesuai hasil akhir di halaman Materi.
+                    </p>
+                  </div>
                   {currentDraft && (
                     <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--pk-background)] border border-[var(--pk-border)] text-[var(--pk-muted)]">
                       {currentDraft.modelName}
@@ -807,40 +809,48 @@ export default function TeacherAiGeneratorPage() {
                             <Download className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
                             Unduh Gambar
                           </a>
-                          {currentDraft.featureType === "material_draft" && (
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadDoc(currentDraft)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer hover:bg-[var(--pk-primary-hover)]"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              Unduh Dokumen (.doc)
-                            </button>
-                          )}
                         </div>
                       </div>
                     )}
-                    <pre className="p-4 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] text-xs text-[var(--pk-text)] whitespace-pre-wrap font-sans leading-relaxed max-h-[280px] overflow-y-auto">
-                      {currentDraft.resultText}
-                    </pre>
+                    <div className="p-5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] max-h-[440px] overflow-y-auto">
+                      <RichMaterialContent content={currentDraft.resultText} />
+                    </div>
                   </div>
                 ) : (
-                  <div className="p-8 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] text-center text-xs text-[var(--pk-muted)]">
-                    Pilih jenis fitur AI di atas, isi topik pembelajaran, lalu klik &ldquo;Hasilkan Draft AI&rdquo; untuk meninjau hasilnya di sini.
+                  <div className="p-10 rounded-xl bg-[var(--pk-background)] border border-dashed border-[var(--pk-border)] text-center space-y-2">
+                    <Sparkles className="w-8 h-8 text-[var(--pk-primary)]/40 mx-auto" />
+                    <p className="text-xs font-bold text-[var(--pk-text)]">
+                      Belum ada draft yang dihasilkan
+                    </p>
+                    <p className="text-xs text-[var(--pk-muted)] max-w-sm mx-auto">
+                      Pilih jenis fitur AI di atas, lengkapi mata pelajaran, kelas, dan topik pembelajaran, lalu klik &ldquo;Hasilkan Draft AI&rdquo; untuk meninjau hasilnya di sini.
+                    </p>
                   </div>
                 )}
               </div>
 
               {currentDraft && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--pk-border)]">
-                  <button
-                    type="button"
-                    onClick={handleCopyDraft}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-text)] hover:border-[var(--pk-primary)] cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    {copiedNotice ? "Tersalin!" : "Salin Draft"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyDraft}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-text)] hover:border-[var(--pk-primary)] cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {copiedNotice ? "Tersalin!" : "Salin Draft"}
+                    </button>
+                    {currentDraft.featureType === "material_draft" && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadDoc(currentDraft)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-text)] hover:border-[var(--pk-primary)] cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
+                        Unduh .doc
+                      </button>
+                    )}
+                  </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"

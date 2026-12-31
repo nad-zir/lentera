@@ -163,6 +163,72 @@ export default function StudentDashboard() {
             <span>Kerjakan Tugas</span>
           </Link>
         </div>
+
+        {/* Bottom Bento Row: 3 Varied Tiles */}
+        <div className="md:col-span-4 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm space-y-3">
+          <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+            <Users className="w-4 h-4 text-[var(--pk-primary)]" />
+            Identitas Rombel
+          </h2>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="text-[var(--pk-muted)]">Jenjang</span>
+              <span className="font-bold text-[var(--pk-text)]">{level}</span>
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="text-[var(--pk-muted)]">Rombel</span>
+              <span className="font-bold text-[var(--pk-text)]">{classGroup}</span>
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="text-[var(--pk-muted)]">Mapel Aktif</span>
+              <span className="font-bold text-[var(--pk-text)]">{subjectsCount} Mapel</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="md:col-span-4 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm space-y-3">
+          <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[var(--pk-primary)]" />
+            Alur Belajar Mandiri
+          </h2>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="w-5 h-5 rounded-full bg-[var(--pk-primary)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">1</span>
+              <span className="font-semibold text-[var(--pk-text)]">Pelajari materi BAB di Kelas Saya</span>
+            </div>
+            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="w-5 h-5 rounded-full bg-[var(--pk-primary)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">2</span>
+              <span className="font-semibold text-[var(--pk-text)]">Ikuti jadwal pertemuan bersama tutor</span>
+            </div>
+            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+              <span className="w-5 h-5 rounded-full bg-[var(--pk-primary)] text-white text-[10px] font-bold flex items-center justify-center shrink-0">3</span>
+              <span className="font-semibold text-[var(--pk-text)]">Selesaikan tugas &amp; pantau nilai</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="md:col-span-4 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm space-y-3">
+          <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
+            <Award className="w-4 h-4 text-[var(--pk-primary)]" />
+            Pintasan Siswa
+          </h2>
+          <div className="grid grid-cols-1 gap-2">
+            {[
+              { label: "Jadwal Pertemuan", href: "/student/meetings" },
+              { label: "Nilai & Raport", href: "/student/grades" },
+              { label: "Profil & Ganti Password", href: "/student/profile" },
+            ].map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className="py-2.5 px-3.5 rounded-xl text-xs font-bold text-[var(--pk-text)] bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] hover:text-[var(--pk-primary)] transition-colors flex items-center justify-between"
+              >
+                <span>{item.label}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            ))}
+          </div>
+        </div>
       </div>
     </Layout>
     </RoleGuard>
