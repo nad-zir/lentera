@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchWithMemoryCache, invalidateMemoryCache } from "@/lib/supabase/client-cache";
 import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
 import { ScrollSelect } from "@/components/ui/scroll-select";
 import { RichMaterialContent } from "@/components/materials/rich-material-content";
@@ -167,6 +168,7 @@ export default function TeacherMaterialsPage() {
   };
 
   const loadServerMaterials = async () => {
+    invalidateMemoryCache("materials:list");
     const token = await getAuthToken();
     if (!token) return;
     const res = await fetch("/api/materials", {
@@ -187,24 +189,42 @@ export default function TeacherMaterialsPage() {
       const token = await getAuthToken();
       if (!token) return;
 
-      const [matRes, chRes, rows] = await Promise.all([
-        fetch("/api/materials", {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch("/api/teacher/chapters", {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+      const [matJson, chJson, rows] = await Promise.all([
+        fetchWithMemoryCache<{ materials?: MaterialRecord[] }>(
+          "materials:list",
+          async () => {
+            const res = await fetch("/api/materials", {
+              cache: "no-store",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            return res.ok ? ((await res.json()) as { materials?: MaterialRecord[] }) : null;
+          },
+          { force: manualRefresh }
+        ),
+        fetchWithMemoryCache<{
+          chapters?: Array<{
+            id: string;
+            subject_id: string;
+            title: string;
+            learning_objectives?: Array<{ id: string; sequence: number; description: string }>;
+          }>;
+        }>(
+          "chapters:list",
+          async () => {
+            const res = await fetch("/api/teacher/chapters", {
+              cache: "no-store",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            return res.ok ? await res.json() : null;
+          },
+          { force: manualRefresh }
+        ),
         fetchTeacherAssignments(),
       ]);
 
-      if (matRes.ok) {
-        const json = (await matRes.json()) as { materials?: MaterialRecord[] };
-        if (Array.isArray(json.materials)) {
-          setMaterials(json.materials);
-          saveSharedMaterials(json.materials);
-        }
+      if (matJson && Array.isArray(matJson.materials)) {
+        setMaterials(matJson.materials);
+        saveSharedMaterials(matJson.materials);
       }
 
       setAssignedClasses(rows);
@@ -214,15 +234,7 @@ export default function TeacherMaterialsPage() {
         );
       }
 
-      if (chRes.ok) {
-        const chJson = (await chRes.json()) as {
-          chapters?: Array<{
-            id: string;
-            subject_id: string;
-            title: string;
-            learning_objectives?: Array<{ id: string; sequence: number; description: string }>;
-          }>;
-        };
+      if (chJson) {
         const subjNameById = new Map(rows.map((r) => [r.subjectId || "", r.subject]));
         const mappedChapters: ChapterOption[] = (chJson.chapters ?? []).map((c) => ({
           id: c.id,

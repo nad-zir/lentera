@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fetchWithMemoryCache, invalidateMemoryCache } from "@/lib/supabase/client-cache";
 import { fetchTeacherAssignments } from "@/lib/supabase/teacher-portal";
 import {
   validateChapterPayload,
@@ -63,6 +64,7 @@ export default function TeacherChaptersPage() {
 
   const loadChapters = async (subjectsList?: { id: string; name: string }[], manualRefresh = false) => {
     if (manualRefresh) setIsRefreshing(true);
+    invalidateMemoryCache("chapters:list");
     try {
       const token = await getAuthToken();
       if (!token) return;
@@ -109,12 +111,29 @@ export default function TeacherChaptersPage() {
       const token = await getAuthToken();
       if (!token) return;
 
-      const [rows, chRes] = await Promise.all([
+      const [rows, json] = await Promise.all([
         fetchTeacherAssignments(),
-        fetch("/api/teacher/chapters", {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+        fetchWithMemoryCache<{
+          chapters?: Array<{
+            id: string;
+            subject_id: string;
+            title: string;
+            description?: string | null;
+            sequence: number;
+            status: ChapterStatus;
+            learning_objectives?: Array<{ id: string; description: string; sequence: number }>;
+          }>;
+        }>(
+          "chapters:list",
+          async () => {
+            const res = await fetch("/api/teacher/chapters", {
+              cache: "no-store",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            return res.ok ? await res.json() : null;
+          },
+          { force: manualRefresh }
+        ),
       ]);
 
       const subjMap = new Map<string, string>();
@@ -131,18 +150,7 @@ export default function TeacherChaptersPage() {
         );
       }
 
-      if (chRes.ok) {
-        const json = (await chRes.json()) as {
-          chapters?: Array<{
-            id: string;
-            subject_id: string;
-            title: string;
-            description?: string | null;
-            sequence: number;
-            status: ChapterStatus;
-            learning_objectives?: Array<{ id: string; description: string; sequence: number }>;
-          }>;
-        };
+      if (json) {
         const mapped: ChapterItem[] = (json.chapters ?? []).map((ch) => ({
           id: ch.id,
           subjectId: ch.subject_id,

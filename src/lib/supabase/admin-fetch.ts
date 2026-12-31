@@ -1,4 +1,8 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  fetchWithMemoryCache,
+  invalidateMemoryCache,
+} from "@/lib/supabase/client-cache";
 
 async function getAdminToken(): Promise<string | null> {
   const client = getSupabaseBrowserClient();
@@ -7,16 +11,28 @@ async function getAdminToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-export async function fetchAdminMasterData<T>(scope: string): Promise<T | null> {
+export async function fetchAdminMasterData<T>(
+  scope: string,
+  force = false
+): Promise<T | null> {
   const token = await getAdminToken();
   if (!token) return null;
 
-  const res = await fetch(`/api/admin/master-data?scope=${encodeURIComponent(scope)}`, {
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) return null;
-  return (await res.json()) as T;
+  return fetchWithMemoryCache<T>(
+    `admin:${scope}`,
+    async () => {
+      const res = await fetch(
+        `/api/admin/master-data?scope=${encodeURIComponent(scope)}`,
+        {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      if (!res.ok) return null;
+      return (await res.json()) as T;
+    },
+    { force }
+  );
 }
 
 export async function postAdminMasterData(
@@ -38,6 +54,7 @@ export async function postAdminMasterData(
     imported?: number;
     failed?: number;
   };
+  if (res.ok) invalidateMemoryCache("admin:");
   return res.ok
     ? { ok: true, imported: data.imported, failed: data.failed }
     : { ok: false, error: data.error || "Gagal menyimpan data." };
@@ -58,6 +75,7 @@ export async function patchAdminMasterData(
     body: JSON.stringify(payload),
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (res.ok) invalidateMemoryCache("admin:");
   return res.ok ? { ok: true } : { ok: false, error: data.error || "Gagal memperbarui data." };
 }
 

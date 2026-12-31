@@ -6,6 +6,7 @@ import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fetchPortalMe } from "@/lib/supabase/portal-me-cache";
+import { fetchWithMemoryCache } from "@/lib/supabase/client-cache";
 import {
   isMaterialVisibleToStudent,
   getYoutubeEmbedUrl,
@@ -221,23 +222,27 @@ export default function StudentClassesPage() {
       }
       if (!token) return;
 
-      const [meJson, matRes] = await Promise.all([
+      const [meJson, matJson] = await Promise.all([
         fetchPortalMe(manualRefresh),
-        fetch("/api/materials", {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+        fetchWithMemoryCache<{ materials?: MaterialRecord[] }>(
+          "student:materials:list",
+          async () => {
+            const res = await fetch("/api/materials", {
+              cache: "no-store",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            return res.ok ? ((await res.json()) as { materials?: MaterialRecord[] }) : null;
+          },
+          { force: manualRefresh }
+        ),
       ]);
 
       if (meJson?.studentData?.classGroup) {
         setStudentClassGroup(meJson.studentData.classGroup);
       }
-      if (matRes.ok) {
-        const matJson = (await matRes.json()) as { materials?: MaterialRecord[] };
-        if (Array.isArray(matJson.materials)) {
-          setMaterials(matJson.materials);
-          saveSharedMaterials(matJson.materials);
-        }
+      if (matJson && Array.isArray(matJson.materials)) {
+        setMaterials(matJson.materials);
+        saveSharedMaterials(matJson.materials);
       }
     } finally {
       setIsLoading(false);

@@ -96,9 +96,17 @@ export async function GET(request: Request) {
     }
 
     const chapterCountByKey = new Map<string, number>();
+    const chapterCountBySubject = new Map<string, number>();
     for (const ch of chaptersRes.data ?? []) {
-      const key = `${ch.subject_id}:${ch.class_group_id}`;
-      chapterCountByKey.set(key, (chapterCountByKey.get(key) ?? 0) + 1);
+      if (ch.class_group_id) {
+        const key = `${ch.subject_id}:${ch.class_group_id}`;
+        chapterCountByKey.set(key, (chapterCountByKey.get(key) ?? 0) + 1);
+      } else {
+        chapterCountBySubject.set(
+          ch.subject_id,
+          (chapterCountBySubject.get(ch.subject_id) ?? 0) + 1
+        );
+      }
     }
 
     const classes = assignments.map((a) => {
@@ -113,7 +121,9 @@ export async function GET(request: Request) {
         classGroup: cg?.name || "-",
         level: gl?.label || "PKBM",
         students: countByClass.get(a.class_group_id) ?? 0,
-        chaptersCount: chapterCountByKey.get(`${a.subject_id}:${a.class_group_id}`) ?? 0,
+        chaptersCount:
+          (chapterCountByKey.get(`${a.subject_id}:${a.class_group_id}`) ?? 0) +
+          (chapterCountBySubject.get(a.subject_id) ?? 0),
       };
     });
 

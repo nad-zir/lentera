@@ -5,7 +5,7 @@ import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
 import { fetchAdminMasterData } from "@/lib/supabase/admin-fetch";
-import { Folder, Plus, Trash2, Users, Pencil } from "lucide-react";
+import { Folder, Plus, Trash2, Users, Pencil, RefreshCw } from "lucide-react";
 
 const ADMIN_ROLES: UserRole[] = ["admin", "principal"];
 
@@ -19,15 +19,22 @@ interface ClassGroup {
 
 export default function AdminClassesPage() {
   const [classes, setClasses] = useState<ClassGroup[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadClasses = async (manualRefresh = false) => {
+    if (manualRefresh) setIsRefreshing(true);
+    try {
+      const data = await fetchAdminMasterData<{ classes: ClassGroup[] }>("classes", manualRefresh);
+      if (data?.classes) setClasses(data.classes);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
 
   useEffect(() => {
-    let active = true;
-    fetchAdminMasterData<{ classes: ClassGroup[] }>("classes").then((data) => {
-      if (active && data?.classes) setClasses(data.classes);
-    });
-    return () => {
-      active = false;
-    };
+    loadClasses(false);
   }, []);
 
   const [showModal, setShowModal] = useState(false);
@@ -109,13 +116,24 @@ export default function AdminClassesPage() {
               Atur tingkat kelas, rombongan belajar, dan penugasan wali kelas.
             </p>
           </div>
-          <button
-            onClick={openCreateModal}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] text-white rounded-xl font-bold text-sm shadow-md hover:opacity-90 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Kelas
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadClasses(true)}
+              disabled={isRefreshing}
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl font-bold text-xs hover:border-[var(--pk-primary)] transition-all cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[var(--pk-primary)] ${isRefreshing ? "animate-spin" : ""}`} />
+              {isRefreshing ? "Menyegarkan..." : "Muat Ulang"}
+            </button>
+            <button
+              onClick={openCreateModal}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] text-white rounded-xl font-bold text-sm shadow-md hover:opacity-90 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Kelas
+            </button>
+          </div>
         </div>
 
         {/* Tabel Kelas */}
@@ -132,7 +150,20 @@ export default function AdminClassesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm font-medium text-slate-700">
-                {classes.map((c) => (
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-xs text-slate-500">
+                      Memuat daftar kelas &amp; rombel dari database...
+                    </td>
+                  </tr>
+                ) : classes.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-xs text-slate-500">
+                      Belum ada data kelas/rombel.
+                    </td>
+                  </tr>
+                ) : (
+                  classes.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="p-4 font-bold text-slate-900">{c.name}</td>
                     <td className="p-4">
@@ -170,7 +201,8 @@ export default function AdminClassesPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
