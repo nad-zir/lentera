@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fetchTeacherAssignments, type TeacherAssignedClass } from "@/lib/supabase/teacher-portal";
 import { ScrollSelect } from "@/components/ui/scroll-select";
 import {
@@ -15,10 +16,9 @@ import {
   type MaterialAttachmentInput,
 } from "@/lib/validation/materials";
 import {
-  CHAPTER_OPTIONS,
-  CLASS_GROUPS,
   loadSharedMaterials,
   saveSharedMaterials,
+  type ChapterOption,
   type MaterialRecord,
 } from "@/lib/storage/materials-store";
 import {
@@ -83,13 +83,14 @@ function AttachmentBadgeIcon({ type }: { type: MaterialAttachmentInput["type"] }
 
 export default function TeacherMaterialsPage() {
   const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
+  const [chapterOptions, setChapterOptions] = useState<ChapterOption[]>([]);
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
   const [showEditor, setShowEditor] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   // Form states
-  const [chapterId, setChapterId] = useState(CHAPTER_OPTIONS[0].id);
-  const [classGroup, setClassGroup] = useState(CLASS_GROUPS[0]);
+  const [chapterId, setChapterId] = useState("");
+  const [classGroup, setClassGroup] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const contentRef = useRef<HTMLTextAreaElement | null>(null);
@@ -105,16 +106,63 @@ export default function TeacherMaterialsPage() {
   const [filterClassGroup, setFilterClassGroup] = useState<string>("Semua");
   const [filterSubject, setFilterSubject] = useState<string>("Semua");
 
+  const loadServerMaterials = async () => {
+    const client = getSupabaseBrowserClient();
+    if (!client) return;
+    const { data } = await client.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    const res = await fetch("/api/materials", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return;
+    const json = (await res.json()) as { materials?: MaterialRecord[] };
+    if (Array.isArray(json.materials)) {
+      setMaterials(json.materials);
+      saveSharedMaterials(json.materials);
+    }
+  };
+
   useEffect(() => {
     setMaterials(loadSharedMaterials());
-    fetchTeacherAssignments().then((rows) => {
+    loadServerMaterials();
+
+    fetchTeacherAssignments().then(async (rows) => {
       setAssignedClasses(rows);
       if (rows.length > 0) {
         setClassGroup((prev) =>
           rows.some((r) => r.classGroup === prev) ? prev : rows[0].classGroup
         );
       }
+      const client = getSupabaseBrowserClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      if (!token) return;
+      const chRes = await fetch("/api/teacher/chapters", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!chRes.ok) return;
+      const chJson = (await chRes.json()) as {
+        chapters?: Array<{
+          id: string;
+          subject_id: string;
+          title: string;
+          learning_objectives?: Array<{ id: string; sequence: number; description: string }>;
+        }>;
+      };
+      const subjNameById = new Map(rows.map((r) => [r.subjectId || "", r.subject]));
+      const mappedChapters: ChapterOption[] = (chJson.chapters ?? []).map((c) => ({
+        id: c.id,
+        title: c.title,
+        subject: subjNameById.get(c.subject_id) || "Mata Pelajaran",
+        objectives: (c.learning_objectives ?? []).sort((a, b) => a.sequence - b.sequence),
+      }));
+      setChapterOptions(mappedChapters);
+      if (mappedChapters.length > 0) {
+        setChapterId((prev) => prev || mappedChapters[0].id);
+      }
     });
+
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const qClass = params.get("classGroup");
@@ -124,10 +172,6 @@ export default function TeacherMaterialsPage() {
         setFilterClassGroup(qClass);
       }
       if (qSubject) {
-        const matchingChapter = CHAPTER_OPTIONS.find((c) => c.subject === qSubject);
-        if (matchingChapter) {
-          setChapterId(matchingChapter.id);
-        }
         setFilterSubject(qSubject);
       }
     }
@@ -135,8 +179,8 @@ export default function TeacherMaterialsPage() {
 
   const teacherClassGroups = Array.from(new Set(assignedClasses.map((c) => c.classGroup)));
   const teacherSubjects = Array.from(new Set(assignedClasses.map((c) => c.subject)));
-  const classDropdownOptions = teacherClassGroups.length > 0 ? teacherClassGroups : CLASS_GROUPS;
-  const subjectOptions = teacherSubjects.length > 0 ? teacherSubjects : Array.from(new Set(CHAPTER_OPTIONS.map((c) => c.subject)));
+  const classDropdownOptions = teacherClassGroups;
+  const subjectOptions = teacherSubjects;
   const filteredMaterials = materials.filter((m) => {
     const matchClass = filterClassGroup === "Semua" || m.classGroup === filterClassGroup;
     const matchSubject = filterSubject === "Semua" || m.subject === filterSubject;
@@ -144,7 +188,7 @@ export default function TeacherMaterialsPage() {
   });
 
   const selectedChapter =
-    CHAPTER_OPTIONS.find((c) => c.id === chapterId) || CHAPTER_OPTIONS[0];
+    chapterOptions.find((c) => c.id === chapterId) || chapterOptions[0];
 
   const handleFilesSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormError(null);
@@ -212,12 +256,17 @@ export default function TeacherMaterialsPage() {
 
   const contentParagraphs = splitMaterialParagraphs(content);
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
+    if (!selectedChapter) {
+      setFormError("Buat BAB & Tujuan Pembelajaran terlebih dahulu sebelum membuat materi.");
+      return;
+    }
+
     const validation = validateMaterialPayload({
-      chapterId,
+      chapterId: selectedChapter.id,
       classGroupId: classGroup,
       title,
       content,
@@ -234,28 +283,41 @@ export default function TeacherMaterialsPage() {
       return;
     }
 
-    const nextItem: MaterialRecord = {
-      id: editingId || `mat-${Date.now()}`,
-      chapterId: selectedChapter.id,
-      chapterTitle: selectedChapter.title,
-      subject: selectedChapter.subject,
-      classGroup,
-      title: validation.data.title,
-      content: validation.data.content,
-      meetingNo: validation.data.meetingNo,
-      startAt: validation.data.startAt,
-      endAt: validation.data.endAt,
-      releaseAt: validation.data.releaseAt,
-      status: validation.data.status,
-      objectives: selectedChapter.objectives,
-      attachments: validation.data.attachments,
-    };
+    const client = getSupabaseBrowserClient();
+    const sessionRes = client ? await client.auth.getSession() : null;
+    const token = sessionRes?.data.session?.access_token;
+    if (!token) {
+      setFormError("Sesi autentikasi tidak ditemukan.");
+      return;
+    }
 
-    const updated = editingId
-      ? materials.map((m) => (m.id === editingId ? nextItem : m))
-      : [nextItem, ...materials];
-    setMaterials(updated);
-    saveSharedMaterials(updated);
+    const res = await fetch("/api/materials", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        chapterId: selectedChapter.id,
+        classGroup,
+        title: validation.data.title,
+        content: validation.data.content,
+        meetingNo: validation.data.meetingNo,
+        startAt: validation.data.startAt,
+        endAt: validation.data.endAt,
+        releaseAt: validation.data.releaseAt,
+        status: validation.data.status,
+        attachments: validation.data.attachments,
+      }),
+    });
+
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setFormError(json.error || "Gagal menyimpan materi ke database.");
+      return;
+    }
+
+    await loadServerMaterials();
 
     setEditingId(null);
     setTitle("");
@@ -389,7 +451,7 @@ export default function TeacherMaterialsPage() {
             </span>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-4 pb-16">
             {filteredMaterials.length === 0 ? (
               <div className="bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center space-y-2">
                 <p className="text-sm font-bold text-[var(--pk-text)]">
@@ -400,10 +462,11 @@ export default function TeacherMaterialsPage() {
                 </p>
               </div>
             ) : (
-              filteredMaterials.map((m) => (
+              filteredMaterials.map((m, idx) => (
               <div
                 key={m.id}
-                className="bg-[var(--pk-surface)] p-6 rounded-2xl border border-[var(--pk-border)] shadow-sm space-y-4"
+                style={{ top: `${Math.min(idx, 5) * 14 + 78}px`, zIndex: idx + 1 }}
+                className="sticky bg-[var(--pk-surface)] p-6 rounded-3xl border border-[var(--pk-border)] shadow-md hover:shadow-xl transition-all duration-200 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="space-y-1">
@@ -574,11 +637,15 @@ export default function TeacherMaterialsPage() {
                         onChange={(e) => setChapterId(e.target.value)}
                         className="w-full px-3 py-2.5 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
                       >
-                        {CHAPTER_OPTIONS.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.subject} — {c.title}
-                          </option>
-                        ))}
+                        {chapterOptions.length === 0 ? (
+                          <option value="">Belum ada BAB (buat di menu BAB &amp; TP)</option>
+                        ) : (
+                          chapterOptions.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.subject} — {c.title}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                     <div>
@@ -598,11 +665,17 @@ export default function TeacherMaterialsPage() {
                     <p className="text-[11px] font-bold text-[var(--pk-primary)] uppercase">
                       TP dari BAB ini (otomatis ditautkan):
                     </p>
-                    {selectedChapter.objectives.map((tp) => (
-                      <p key={tp.id} className="text-xs text-[var(--pk-text)]">
-                        • <strong>TP {tp.sequence}:</strong> {tp.description}
+                    {selectedChapter && selectedChapter.objectives.length > 0 ? (
+                      selectedChapter.objectives.map((tp) => (
+                        <p key={tp.id} className="text-xs text-[var(--pk-text)]">
+                          • <strong>TP {tp.sequence}:</strong> {tp.description}
+                        </p>
+                      ))
+                    ) : (
+                      <p className="text-xs text-[var(--pk-muted)]">
+                        Pilih BAB yang memiliki Tujuan Pembelajaran.
                       </p>
-                    ))}
+                    )}
                   </div>
 
                   <div>

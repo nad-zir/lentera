@@ -79,9 +79,9 @@ export default function TeacherAssignmentsPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assessmentType, setAssessmentType] = useState<AssessmentType>("daily");
-  const [classGroup, setClassGroup] = useState(CLASS_GROUPS[0]);
-  const [subject, setSubject] = useState(SUBJECT_OPTIONS[0]);
-  const [chapterTitle, setChapterTitle] = useState(CHAPTER_OPTIONS[0].title);
+  const [classGroup, setClassGroup] = useState(CLASS_GROUPS[0] || "");
+  const [subject, setSubject] = useState(SUBJECT_OPTIONS[0] || "");
+  const [chapterTitle, setChapterTitle] = useState(CHAPTER_OPTIONS[0]?.title || "");
   const [shuffleQuestions, setShuffleQuestions] = useState(false);
   const [dueAt, setDueAt] = useState("2027-01-15T23:59");
   const [status, setStatus] = useState<AssessmentStatus>("published");
@@ -135,9 +135,9 @@ export default function TeacherAssignmentsPage() {
     setTitle("");
     setDescription("");
     setAssessmentType("daily");
-    setClassGroup(classDropdownOptions[0]);
-    setSubject(subjectDropdownOptions[0]);
-    setChapterTitle(CHAPTER_OPTIONS[0].title);
+    setClassGroup(classDropdownOptions[0] || "");
+    setSubject(subjectDropdownOptions[0] || "");
+    setChapterTitle(CHAPTER_OPTIONS[0]?.title || "");
     setShuffleQuestions(false);
     setDueAt("2027-01-15T23:59");
     setStatus("published");
@@ -380,9 +380,9 @@ export default function TeacherAssignmentsPage() {
             </button>
           </div>
 
-          {/* Daftar Asesmen */}
-          <div className="space-y-4">
-            {assessments.map((asm) => {
+          {/* Daftar Asesmen (Sticky Stacking Cards) */}
+          <div className="space-y-4 pb-16">
+            {assessments.map((asm, idx) => {
               const totalMaxScore = asm.questions.reduce(
                 (sum, q) => sum + q.maxScore,
                 0
@@ -394,7 +394,8 @@ export default function TeacherAssignmentsPage() {
               return (
                 <div
                   key={asm.id}
-                  className="bg-[var(--pk-surface)] p-6 rounded-2xl border border-[var(--pk-border)] shadow-sm space-y-4"
+                  style={{ top: `${Math.min(idx, 5) * 14 + 78}px`, zIndex: idx + 1 }}
+                  className="sticky bg-[var(--pk-surface)] p-6 rounded-3xl border border-[var(--pk-border)] shadow-md hover:shadow-xl transition-all duration-200 space-y-4"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                     <div className="space-y-1.5">

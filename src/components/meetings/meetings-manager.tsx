@@ -67,7 +67,7 @@ export function MeetingsManager({ role, canCreate }: MeetingsManagerProps) {
   const [startAt, setStartAt] = useState("2027-01-10T09:00");
   const [endAt, setEndAt] = useState("2027-01-10T10:30");
   const [targetType, setTargetType] = useState<MeetingTargetType>("class_group");
-  const [targetValue, setTargetValue] = useState(CLASS_GROUPS[0]);
+  const [targetValue, setTargetValue] = useState(CLASS_GROUPS[0] || "");
   const [status, setStatus] = useState<MeetingStatus>("scheduled");
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -92,7 +92,7 @@ export function MeetingsManager({ role, canCreate }: MeetingsManagerProps) {
     setStartAt("2027-01-10T09:00");
     setEndAt("2027-01-10T10:30");
     setTargetType("class_group");
-    setTargetValue(CLASS_GROUPS[0]);
+    setTargetValue(CLASS_GROUPS[0] || "");
     setStatus("scheduled");
     setShowModal(true);
   };
@@ -116,7 +116,7 @@ export function MeetingsManager({ role, canCreate }: MeetingsManagerProps) {
   const handleTargetTypeChange = (nextType: MeetingTargetType) => {
     setTargetType(nextType);
     if (nextType === "all_users") setTargetValue("Semua Guru & Siswa");
-    else if (nextType === "class_group") setTargetValue(CLASS_GROUPS[0]);
+    else if (nextType === "class_group") setTargetValue(CLASS_GROUPS[0] || "");
     else if (nextType === "specific_teacher") setTargetValue(TEACHER_OPTIONS[0]);
     else setTargetValue(STUDENT_OPTIONS[0]);
   };

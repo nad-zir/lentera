@@ -413,13 +413,13 @@ export default function StudentAssignmentsPage() {
               </form>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-4 pb-16">
               {availableAssessments.length === 0 ? (
                 <div className="bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center text-sm text-[var(--pk-muted)]">
                   Belum ada tugas atau asesmen yang diterbitkan untuk kelas Anda.
                 </div>
               ) : (
-                availableAssessments.map((asm) => {
+                availableAssessments.map((asm, idx) => {
                   const att = getMyAttempt(asm.id);
                   const totalMaxScore = asm.questions.reduce(
                     (s, q) => s + q.maxScore,
@@ -429,7 +429,8 @@ export default function StudentAssignmentsPage() {
                   return (
                     <div
                       key={asm.id}
-                      className="bg-[var(--pk-surface)] p-6 rounded-2xl border border-[var(--pk-border)] shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+                      style={{ top: `${Math.min(idx, 5) * 14 + 78}px`, zIndex: idx + 1 }}
+                      className="sticky bg-[var(--pk-surface)] p-6 rounded-3xl border border-[var(--pk-border)] shadow-md hover:shadow-xl transition-all duration-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
                     >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">

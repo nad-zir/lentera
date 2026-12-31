@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   isMaterialVisibleToStudent,
   getYoutubeEmbedUrl,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/validation/materials";
 import {
   loadSharedMaterials,
+  saveSharedMaterials,
   type MaterialRecord,
 } from "@/lib/storage/materials-store";
 import {
@@ -33,13 +35,6 @@ import {
 } from "lucide-react";
 
 const STUDENT_ROLES: UserRole[] = ["student"];
-const STUDENT_CLASS_GROUP = "Paket C - IPS 1";
-
-const MY_SUBJECTS = [
-  { id: "s1", name: "Matematika", teacher: "Drs. H. Ahmad Fauzi", progress: 80 },
-  { id: "s2", name: "Bahasa Indonesia", teacher: "Siti Aminah, M.Pd.", progress: 65 },
-  { id: "s3", name: "Ilmu Pengetahuan Sosial", teacher: "Dra. Nur Indah", progress: 100 },
-];
 
 function getAttachmentTypeLabel(type: MaterialAttachmentInput["type"]): string {
   if (type === "pdf") return "Dokumen PDF";
@@ -203,19 +198,54 @@ function AttachmentPreviewCard({ att }: { att: MaterialAttachmentInput }) {
 }
 
 export default function StudentClassesPage() {
+  const [studentClassGroup, setStudentClassGroup] = useState("Belum ditempatkan");
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>("Semua");
   const [activeMaterial, setActiveMaterial] = useState<MaterialRecord | null>(null);
 
   useEffect(() => {
     setMaterials(loadSharedMaterials());
+    let active = true;
+    async function load() {
+      const client = getSupabaseBrowserClient();
+      if (!client) return;
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+
+      const [meRes, matRes] = await Promise.all([
+        fetch("/api/portal/me", { headers: { Authorization: `Bearer ${token}` } }),
+        fetch("/api/materials", { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      if (!active) return;
+
+      if (meRes.ok) {
+        const meJson = (await meRes.json()) as {
+          studentData?: { classGroup?: string };
+        };
+        if (meJson.studentData?.classGroup) {
+          setStudentClassGroup(meJson.studentData.classGroup);
+        }
+      }
+      if (matRes.ok) {
+        const matJson = (await matRes.json()) as { materials?: MaterialRecord[] };
+        if (Array.isArray(matJson.materials)) {
+          setMaterials(matJson.materials);
+          saveSharedMaterials(matJson.materials);
+        }
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const accessibleMaterials = materials.filter(
-    (m) =>
-      m.classGroup === STUDENT_CLASS_GROUP &&
-      isMaterialVisibleToStudent(m.status, m.releaseAt)
+  const accessibleMaterials = materials.filter((m) =>
+    isMaterialVisibleToStudent(m.status, m.releaseAt)
   );
+
+  const subjectTabs = Array.from(new Set(accessibleMaterials.map((m) => m.subject)));
 
   const filteredMaterials = accessibleMaterials.filter(
     (m) => selectedSubject === "Semua" || m.subject === selectedSubject
@@ -230,11 +260,11 @@ export default function StudentClassesPage() {
             <div>
               <h1 className="text-2xl font-display font-extrabold text-[var(--pk-text)] tracking-tight flex items-center gap-2">
                 <LayoutDashboard className="w-6 h-6 text-[var(--pk-primary)]" />
-                Kelas Saya — {STUDENT_CLASS_GROUP}
+                Kelas Saya — {studentClassGroup}
               </h1>
               <p className="text-sm text-[var(--pk-muted)] mt-1 flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-[var(--pk-primary)]" />
-                Wali Kelas: Dra. Hj. Nurul Hidayah
+                Rombel aktif Anda di SIAKAD PKBM
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] text-xs font-semibold text-[var(--pk-muted)]">
@@ -378,7 +408,7 @@ export default function StudentClassesPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
-                    {["Semua", ...MY_SUBJECTS.map((s) => s.name)].map((sub) => (
+                    {["Semua", ...subjectTabs].map((sub) => (
                       <button
                         key={sub}
                         type="button"
@@ -405,13 +435,14 @@ export default function StudentClassesPage() {
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {filteredMaterials.map((m) => (
+                  <div className="space-y-3 pb-12">
+                    {filteredMaterials.map((m, idx) => (
                       <button
                         key={m.id}
                         type="button"
                         onClick={() => setActiveMaterial(m)}
-                        className="w-full text-left p-4 rounded-2xl border border-[var(--pk-border)] bg-[var(--pk-background)] hover:border-[var(--pk-primary)] transition-all flex items-center justify-between gap-4 group cursor-pointer"
+                        style={{ top: `${Math.min(idx, 5) * 14 + 78}px`, zIndex: idx + 1 }}
+                        className="sticky w-full text-left p-5 rounded-3xl border border-[var(--pk-border)] bg-[var(--pk-surface)] shadow-md hover:shadow-xl hover:border-[var(--pk-primary)] transition-all duration-200 flex items-center justify-between gap-4 group cursor-pointer"
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -434,42 +465,6 @@ export default function StudentClassesPage() {
                     ))}
                   </div>
                 )}
-              </div>
-
-              {/* Ringkasan Mata Pelajaran Kelas (kompak di bawah daftar materi) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {MY_SUBJECTS.map((sub) => (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => setSelectedSubject(sub.name)}
-                    className={`text-left bg-[var(--pk-surface)] p-4 rounded-2xl border transition-all shadow-sm space-y-2.5 cursor-pointer ${
-                      selectedSubject === sub.name
-                        ? "border-[var(--pk-primary)] ring-2 ring-[var(--pk-primary)]/20"
-                        : "border-[var(--pk-border)] hover:border-[var(--pk-primary)]/50"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-display font-bold text-[var(--pk-text)]">
-                          {sub.name}
-                        </h3>
-                        <p className="text-xs text-[var(--pk-muted)] mt-0.5">
-                          Tutor: {sub.teacher}
-                        </p>
-                      </div>
-                      <span className="text-xs font-bold text-[var(--pk-primary)] shrink-0">
-                        {sub.progress}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-[var(--pk-border)] overflow-hidden">
-                      <div
-                        className="h-full bg-[var(--pk-primary)] rounded-full"
-                        style={{ width: `${sub.progress}%` }}
-                      />
-                    </div>
-                  </button>
-                ))}
               </div>
             </>
           )}

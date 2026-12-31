@@ -9,59 +9,30 @@ import {
   type MaterialAttachmentInput,
 } from "@/lib/validation/materials";
 
-export async function GET(request: Request) {
+async function getAuthContext(request: Request) {
   if (!isSupabaseServerConfigured()) {
-    return NextResponse.json(
-      { error: "Supabase server belum dikonfigurasi." },
-      { status: 503 }
-    );
+    return {
+      error: NextResponse.json(
+        { error: "Supabase server belum dikonfigurasi." },
+        { status: 503 }
+      ),
+    };
   }
 
   const authHeader = request.headers.get("authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!token) {
-    return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
+    return {
+      error: NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 }),
+    };
   }
 
   const userClient = createSupabaseUserClient(token);
   const { data: userData, error: userError } = await userClient.auth.getUser();
   if (userError || !userData.user) {
-    return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
-  }
-
-  // Query via user-scoped client so RLS enforces student enrollment & release_at
-  const { data, error } = await userClient
-    .from("learning_materials")
-    .select(
-      "id, chapter_id, teacher_id, title, content, release_at, status, created_at, material_objectives (objective_id, learning_objectives (id, description, sequence)), material_attachments (id, attachment_type, title, object_key, external_url, mime_type, file_size_bytes), lesson_schedules (id, class_group_id, meeting_no, start_at, end_at)"
-    )
-    .order("release_at", { ascending: false });
-
-  if (error) {
-    return NextResponse.json({ error: "Gagal memuat materi pembelajaran." }, { status: 500 });
-  }
-
-  return NextResponse.json({ materials: data || [] });
-}
-
-export async function POST(request: Request) {
-  if (!isSupabaseServerConfigured()) {
-    return NextResponse.json(
-      { error: "Supabase server belum dikonfigurasi." },
-      { status: 503 }
-    );
-  }
-
-  const authHeader = request.headers.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) {
-    return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
-  }
-
-  const userClient = createSupabaseUserClient(token);
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
-    return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
+    return {
+      error: NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 }),
+    };
   }
 
   const admin = createSupabaseAdminClient();
@@ -71,11 +42,142 @@ export async function POST(request: Request) {
     .eq("id", userData.user.id)
     .maybeSingle();
 
-  if (
-    !profile ||
-    !profile.is_active ||
-    (profile.role !== "teacher" && profile.role !== "admin")
-  ) {
+  if (!profile || !profile.is_active) {
+    return {
+      error: NextResponse.json({ error: "Akun tidak aktif." }, { status: 403 }),
+    };
+  }
+
+  return { admin, userId: userData.user.id, role: profile.role as string };
+}
+
+export async function GET(request: Request) {
+  const ctx = await getAuthContext(request);
+  if ("error" in ctx) return ctx.error;
+  const { admin, userId, role } = ctx;
+
+  let studentClassId: string | null = null;
+  if (role === "student") {
+    const { data: sp } = await admin
+      .from("student_profiles")
+      .select("class_group_id")
+      .eq("profile_id", userId)
+      .maybeSingle();
+    studentClassId = sp?.class_group_id ?? null;
+  }
+
+  let query = admin
+    .from("learning_materials")
+    .select(
+      "id, chapter_id, teacher_id, title, content, release_at, status, created_at, chapters(title, subjects(name)), material_objectives(objective_id, learning_objectives(id, description, sequence)), material_attachments(id, attachment_type, title, object_key, external_url, mime_type, file_size_bytes), lesson_schedules(id, class_group_id, meeting_no, start_at, end_at, class_groups(name))"
+    )
+    .order("release_at", { ascending: false });
+
+  if (role === "teacher") {
+    query = query.eq("teacher_id", userId);
+  } else if (role === "student") {
+    query = query.in("status", ["published", "scheduled"]);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    return NextResponse.json(
+      { error: "Gagal memuat materi pembelajaran." },
+      { status: 500 }
+    );
+  }
+
+  const nowMs = Date.now();
+  const materials = (data ?? [])
+    .filter((row) => {
+      if (role !== "student") return true;
+      if (!studentClassId) return false;
+      const releaseMs = row.release_at ? new Date(row.release_at).getTime() : 0;
+      if (row.status === "scheduled" && releaseMs > nowMs) return false;
+      const scheds = Array.isArray(row.lesson_schedules) ? row.lesson_schedules : [];
+      return scheds.some((s) => s.class_group_id === studentClassId);
+    })
+    .map((row) => {
+      const ch = Array.isArray(row.chapters) ? row.chapters[0] : row.chapters;
+      const rawSubj = ch?.subjects as
+        | { name?: string }
+        | { name?: string }[]
+        | null
+        | undefined;
+      const subj = Array.isArray(rawSubj) ? rawSubj[0] : rawSubj;
+      const scheds = Array.isArray(row.lesson_schedules)
+        ? row.lesson_schedules
+        : [];
+      const firstSched = scheds[0];
+      const rawCg = firstSched?.class_groups as
+        | { name?: string }
+        | { name?: string }[]
+        | null
+        | undefined;
+      const cg = Array.isArray(rawCg) ? rawCg[0] : rawCg;
+
+      const rawObjs = Array.isArray(row.material_objectives)
+        ? row.material_objectives
+        : [];
+      const objectives = rawObjs
+        .map((mo) => {
+          const lo = Array.isArray(mo.learning_objectives)
+            ? mo.learning_objectives[0]
+            : mo.learning_objectives;
+          return lo
+            ? {
+                id: lo.id,
+                sequence: lo.sequence,
+                description: lo.description,
+              }
+            : null;
+        })
+        .filter((x): x is { id: string; sequence: number; description: string } =>
+          Boolean(x)
+        )
+        .sort((a, b) => a.sequence - b.sequence);
+
+      const rawAtts = Array.isArray(row.material_attachments)
+        ? row.material_attachments
+        : [];
+      const attachments = rawAtts.map((att) => ({
+        id: att.id,
+        type: att.attachment_type,
+        title: att.title,
+        urlOrName: att.external_url || att.object_key || att.title,
+        mimeType: att.mime_type || undefined,
+        fileSizeBytes: att.file_size_bytes ? Number(att.file_size_bytes) : undefined,
+      }));
+
+      return {
+        id: row.id,
+        chapterId: row.chapter_id,
+        chapterTitle: ch?.title || "BAB Pembelajaran",
+        subject: subj?.name || "-",
+        classGroup: cg?.name || "-",
+        title: row.title,
+        content: row.content || "",
+        meetingNo: firstSched?.meeting_no ?? 1,
+        startAt: firstSched?.start_at
+          ? String(firstSched.start_at).slice(0, 16)
+          : "",
+        endAt: firstSched?.end_at ? String(firstSched.end_at).slice(0, 16) : "",
+        releaseAt: row.release_at ? String(row.release_at).slice(0, 16) : "",
+        status: row.status,
+        objectives,
+        attachments,
+      };
+    });
+
+  return NextResponse.json({ materials });
+}
+
+export async function POST(request: Request) {
+  const ctx = await getAuthContext(request);
+  if ("error" in ctx) return ctx.error;
+  const { admin, userId, role } = ctx;
+
+  if (role !== "teacher" && role !== "admin") {
     return NextResponse.json(
       { error: "Hanya guru atau admin yang dapat membuat materi pembelajaran." },
       { status: 403 }
@@ -93,12 +195,27 @@ export async function POST(request: Request) {
     ? (body.attachments as MaterialAttachmentInput[])
     : [];
 
+  let classGroupId =
+    typeof body.classGroupId === "string" ? body.classGroupId : "";
+  if (!classGroupId && typeof body.classGroup === "string" && body.classGroup.trim()) {
+    const { data: cg } = await admin
+      .from("class_groups")
+      .select("id")
+      .eq("name", body.classGroup.trim())
+      .limit(1)
+      .maybeSingle();
+    classGroupId = cg?.id || "";
+  }
+
   const validation = validateMaterialPayload({
     chapterId: typeof body.chapterId === "string" ? body.chapterId : "",
-    classGroupId: typeof body.classGroupId === "string" ? body.classGroupId : "",
+    classGroupId,
     title: typeof body.title === "string" ? body.title : "",
     content: typeof body.content === "string" ? body.content : "",
-    meetingNo: typeof body.meetingNo === "number" ? body.meetingNo : Number(body.meetingNo || 1),
+    meetingNo:
+      typeof body.meetingNo === "number"
+        ? body.meetingNo
+        : Number(body.meetingNo || 1),
     startAt: typeof body.startAt === "string" ? body.startAt : "",
     endAt: typeof body.endAt === "string" ? body.endAt : "",
     releaseAt: typeof body.releaseAt === "string" ? body.releaseAt : "",
@@ -117,13 +234,13 @@ export async function POST(request: Request) {
     .from("learning_materials")
     .insert({
       chapter_id: validation.data.chapterId,
-      teacher_id: userData.user.id,
+      teacher_id: userId,
       title: validation.data.title,
       content: validation.data.content,
-      release_at: validation.data.releaseAt,
+      release_at: new Date(validation.data.releaseAt).toISOString(),
       status: validation.data.status,
     })
-    .select()
+    .select("id")
     .single();
 
   if (insertError || !material) {
@@ -134,8 +251,8 @@ export async function POST(request: Request) {
     material_id: material.id,
     class_group_id: validation.data.classGroupId,
     meeting_no: validation.data.meetingNo,
-    start_at: validation.data.startAt,
-    end_at: validation.data.endAt,
+    start_at: new Date(validation.data.startAt).toISOString(),
+    end_at: new Date(validation.data.endAt).toISOString(),
   });
 
   if (validation.data.attachments.length > 0) {
@@ -153,7 +270,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json(
-    { message: "Materi, lampiran, dan jadwal berhasil disimpan.", material },
+    { message: "Materi, lampiran, dan jadwal berhasil disimpan.", id: material.id },
     { status: 201 }
   );
 }

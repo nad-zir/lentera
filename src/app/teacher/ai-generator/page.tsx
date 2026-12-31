@@ -312,7 +312,13 @@ export default function TeacherAiGeneratorPage() {
     const [, parsedTopic] = draftRecord.promptSummary.split(" — ");
     const cleanTopic = parsedTopic || topic || "Materi AI";
     const matchedChapter =
-      CHAPTER_OPTIONS.find((c) => c.subject === subject) || CHAPTER_OPTIONS[0];
+      CHAPTER_OPTIONS.find((c) => c.subject === subject) ||
+      CHAPTER_OPTIONS[0] || {
+        id: "",
+        title: cleanTopic,
+        subject,
+        objectives: [],
+      };
 
     if (
       draftRecord.featureType === "material_draft" ||
