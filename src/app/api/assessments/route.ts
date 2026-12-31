@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
-  createSupabaseUserClient,
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
+import { getVerifiedApiAuth } from "@/lib/supabase/api-auth-cache";
+
+export const dynamic = "force-dynamic";
 import {
   validateAssessmentPayload,
   type AssessmentQuestionInput,
@@ -30,28 +32,21 @@ async function getAuthContext(request: Request) {
     };
   }
 
-  const userClient = createSupabaseUserClient(token);
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
+  const verified = await getVerifiedApiAuth(token);
+  if (!verified) {
     return {
       error: NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 }),
     };
   }
 
-  const admin = createSupabaseAdminClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", userData.user.id)
-    .maybeSingle();
-
-  if (!profile || !profile.is_active) {
+  if (!verified.isActive) {
     return {
       error: NextResponse.json({ error: "Akun tidak aktif." }, { status: 403 }),
     };
   }
 
-  return { admin, userId: userData.user.id, role: profile.role as string };
+  const admin = createSupabaseAdminClient();
+  return { admin, userId: verified.userId, role: verified.role };
 }
 
 export async function GET(request: Request) {
@@ -247,6 +242,10 @@ export async function POST(request: Request) {
   }
 
   const existingId = typeof body.id === "string" && body.id.length > 10 ? body.id : null;
+  const chapterId =
+    typeof body.chapterId === "string" && body.chapterId.length > 10
+      ? body.chapterId
+      : null;
   let assessmentId = existingId;
 
   if (existingId) {
@@ -257,16 +256,19 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (existingAsm && (role === "admin" || existingAsm.teacher_id === userId)) {
+      const updatePayload: Record<string, unknown> = {
+        title: validation.data.title,
+        description: validation.data.description,
+        assessment_type: validation.data.assessmentType,
+        shuffle_questions: validation.data.shuffleQuestions,
+        due_at: new Date(validation.data.dueAt).toISOString(),
+        status: validation.data.status,
+      };
+      if (chapterId) updatePayload.chapter_id = chapterId;
+
       await admin
         .from("assessments")
-        .update({
-          title: validation.data.title,
-          description: validation.data.description,
-          assessment_type: validation.data.assessmentType,
-          shuffle_questions: validation.data.shuffleQuestions,
-          due_at: new Date(validation.data.dueAt).toISOString(),
-          status: validation.data.status,
-        })
+        .update(updatePayload)
         .eq("id", existingId);
 
       await admin.from("assessment_targets").delete().eq("assessment_id", existingId);
@@ -281,6 +283,7 @@ export async function POST(request: Request) {
       .from("assessments")
       .insert({
         teacher_id: userId,
+        chapter_id: chapterId,
         title: validation.data.title,
         description: validation.data.description,
         assessment_type: validation.data.assessmentType,

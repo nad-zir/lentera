@@ -359,3 +359,52 @@ export async function POST(request: Request) {
     { status: 201 }
   );
 }
+
+export async function DELETE(request: Request) {
+  const ctx = await getAuthContext(request);
+  if ("error" in ctx) return ctx.error;
+  const { admin, userId, role } = ctx;
+
+  if (role !== "teacher" && role !== "admin") {
+    return NextResponse.json(
+      { error: "Hanya guru atau admin yang dapat menghapus materi." },
+      { status: 403 }
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id");
+  if (!id) {
+    return NextResponse.json(
+      { error: "ID materi wajib diisi." },
+      { status: 400 }
+    );
+  }
+
+  const { data: existing } = await admin
+    .from("learning_materials")
+    .select("id, teacher_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existing) {
+    return NextResponse.json(
+      { error: "Materi tidak ditemukan." },
+      { status: 404 }
+    );
+  }
+
+  if (role === "teacher" && existing.teacher_id !== userId) {
+    return NextResponse.json(
+      { error: "Anda tidak memiliki izin menghapus materi ini." },
+      { status: 403 }
+    );
+  }
+
+  const { error } = await admin.from("learning_materials").delete().eq("id", id);
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  return NextResponse.json({ deleted: 1 });
+}

@@ -76,7 +76,12 @@ export default function TeacherAiGeneratorPage() {
   const [logs, setLogs] = useState<AiGenerationLogRecord[]>([]);
 
   const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
+  const [chapterList, setChapterList] = useState<
+    { id: string; subjectId: string; title: string; objectives: string[] }[]
+  >([]);
+  const [selectedChapterId, setSelectedChapterId] = useState("");
   const [isLoadingAssignments, setIsLoadingAssignments] = useState(true);
+  const [isPushingDraft, setIsPushingDraft] = useState(false);
   const [subject, setSubject] = useState("");
   const [classGroup, setClassGroup] = useState("");
   const [topic, setTopic] = useState("");
@@ -120,18 +125,62 @@ export default function TeacherAiGeneratorPage() {
     }
 
     let active = true;
-    fetchTeacherAssignments()
-      .then((rows) => {
+    async function loadInitial() {
+      try {
+        const client = getSupabaseBrowserClient();
+        const sessionRes = client ? await client.auth.getSession() : null;
+        const token = sessionRes?.data.session?.access_token;
+
+        const [rows, chRes] = await Promise.all([
+          fetchTeacherAssignments(),
+          token
+            ? fetch("/api/teacher/chapters", {
+                cache: "no-store",
+                headers: { Authorization: `Bearer ${token}` },
+              })
+            : Promise.resolve(null),
+        ]);
+
         if (!active) return;
         setAssignedClasses(rows);
         if (rows.length > 0) {
-          setSubject((prev) => (prev && rows.some((r) => r.subject === prev) ? prev : rows[0].subject));
-          setClassGroup((prev) => (prev && rows.some((r) => r.classGroup === prev) ? prev : rows[0].classGroup));
+          setSubject((prev) =>
+            prev && rows.some((r) => r.subject === prev) ? prev : rows[0].subject
+          );
+          setClassGroup((prev) =>
+            prev && rows.some((r) => r.classGroup === prev) ? prev : rows[0].classGroup
+          );
         }
-      })
-      .finally(() => {
+
+        if (chRes && chRes.ok) {
+          const chJson = (await chRes.json()) as {
+            chapters?: Array<{
+              id: string;
+              subject_id: string;
+              title: string;
+              learning_objectives?: Array<{ description: string; sequence: number }>;
+            }>;
+          };
+          const mapped = (chJson.chapters ?? []).map((c) => ({
+            id: c.id,
+            subjectId: c.subject_id,
+            title: c.title,
+            objectives: (c.learning_objectives ?? [])
+              .sort((a, b) => a.sequence - b.sequence)
+              .map((o) => o.description),
+          }));
+          setChapterList(mapped);
+          if (mapped.length > 0) {
+            setSelectedChapterId((prev) =>
+              prev && mapped.some((m) => m.id === prev) ? prev : mapped[0].id
+            );
+          }
+        }
+      } finally {
         if (active) setIsLoadingAssignments(false);
-      });
+      }
+    }
+    loadInitial();
 
     return () => {
       active = false;
@@ -139,6 +188,11 @@ export default function TeacherAiGeneratorPage() {
   }, []);
 
   const teacherSubjects = Array.from(new Set(assignedClasses.map((c) => c.subject)));
+  const selectedSubjectId =
+    assignedClasses.find((c) => c.subject === subject)?.subjectId || "";
+  const filteredChapters = chapterList.filter(
+    (c) => !selectedSubjectId || c.subjectId === selectedSubjectId
+  );
   const teacherClassGroups = Array.from(
     new Set(
       assignedClasses
@@ -302,143 +356,165 @@ export default function TeacherAiGeneratorPage() {
     link.click();
   };
 
-  const approveAndPushDraft = (draftRecord: AiGenerationLogRecord) => {
-    const updatedLogs = logs.map((l) =>
-      l.id === draftRecord.id ? { ...l, status: "approved" as const } : l
-    );
-    setLogs(updatedLogs);
-    saveAiLogs(updatedLogs);
-    setCurrentDraft({ ...draftRecord, status: "approved" });
+  const approveAndPushDraft = async (draftRecord: AiGenerationLogRecord) => {
+    setError(null);
+    setActionNotice(null);
 
     const [, parsedTopic] = draftRecord.promptSummary.split(" — ");
-    const cleanTopic = parsedTopic || topic || "Materi AI";
+    const cleanTopic = (parsedTopic || topic || "Materi AI").trim();
     const matchedChapter =
-      CHAPTER_OPTIONS.find((c) => c.subject === subject) ||
-      CHAPTER_OPTIONS[0] || {
-        id: "",
-        title: cleanTopic,
-        subject,
-        objectives: [],
-      };
+      filteredChapters.find((c) => c.id === selectedChapterId) ||
+      filteredChapters[0] ||
+      chapterList[0];
 
-    if (
-      draftRecord.featureType === "material_draft" ||
-      draftRecord.featureType === "illustration"
-    ) {
-      const existing = loadSharedMaterials();
-      const now = new Date();
-      const pad = (n: number) => String(n).padStart(2, "0");
-      const startAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
-        now.getDate()
-      )}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-
-      const docDataUrl = buildWordDocDataUrl(
-        cleanTopic,
-        draftRecord.resultText,
-        draftRecord.imageDataUrl
-      );
-      const attachments: MaterialRecord["attachments"] = [];
-      if (draftRecord.imageDataUrl) {
-        attachments.push({
-          id: `att-img-${Date.now()}`,
-          type: "image",
-          title: `Ilustrasi ${cleanTopic}.svg`,
-          urlOrName: `ilustrasi-${cleanTopic.toLowerCase().replace(/\s+/g, "-")}.svg`,
-          mimeType: "image/svg+xml",
-          previewDataUrl: draftRecord.imageDataUrl,
-          insertAfterParagraph: 1,
-        });
-      }
-      if (draftRecord.featureType === "material_draft") {
-        attachments.push({
-          id: `att-doc-${Date.now()}`,
-          type: "word",
-          title: `Dokumen Materi ${cleanTopic}.doc`,
-          urlOrName: `materi-${cleanTopic.toLowerCase().replace(/\s+/g, "-")}.doc`,
-          mimeType: "application/msword",
-          previewDataUrl: docDataUrl,
-        });
-      }
-
-      const newMaterial: MaterialRecord = {
-        id: `mat-ai-${Date.now()}`,
-        chapterId: matchedChapter.id,
-        chapterTitle: matchedChapter.title,
-        subject,
-        classGroup,
-        title:
-          draftRecord.featureType === "illustration"
-            ? `Ilustrasi: ${cleanTopic}`
-            : cleanTopic,
-        content: draftRecord.resultText,
-        meetingNo: 1,
-        startAt,
-        endAt: startAt,
-        releaseAt: startAt,
-        status: "draft",
-        objectives: matchedChapter.objectives,
-        attachments,
-      };
-      saveSharedMaterials([newMaterial, ...existing]);
-      setActionNotice({
-        text: `Draft "${newMaterial.title}" disetujui dan langsung ditambahkan ke Materi Pembelajaran (status Draft) untuk ditinjau/diterbitkan.`,
-        href: "/teacher/materials",
-        linkLabel: "Buka Halaman Materi",
-      });
+    if (!matchedChapter && (draftRecord.featureType === "material_draft" || draftRecord.featureType === "illustration")) {
+      setError("Pilih atau buat minimal 1 BAB terlebih dahulu di menu BAB & TP agar materi dapat disimpan ke database.");
       return;
     }
 
-    if (draftRecord.featureType === "questions") {
-      const existing = loadSharedAssessments();
-      const qs =
-        draftRecord.structuredQuestions &&
-        draftRecord.structuredQuestions.length > 0
-          ? draftRecord.structuredQuestions
-          : [
-              {
-                questionType: "essay" as const,
-                prompt: draftRecord.resultText,
-                options: [],
-                answerKey: "",
-                rubric: "Sesuai kunci jawaban guru.",
-                maxScore: 100,
-              },
-            ];
+    setIsPushingDraft(true);
+    try {
+      const client = getSupabaseBrowserClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      if (!token) {
+        setError("Sesi autentikasi tidak ditemukan. Silakan masuk ulang.");
+        return;
+      }
 
-      const newAssessment: AssessmentRecord = {
-        id: `asm-ai-${Date.now()}`,
-        title: `Latihan AI: ${cleanTopic}`,
-        description: `Dibuat dengan bantuan ${draftRecord.modelName} — tinjau kembali soal, kunci, dan bobot sebelum diterbitkan.`,
-        assessmentType: "daily",
-        classGroup,
-        subject,
-        chapterTitle: matchedChapter.title,
-        shuffleQuestions: false,
-        dueAt: "2027-01-20T23:59",
-        status: "draft",
-        questions: qs.map((q, idx) => ({
-          id: `q-ai-${Date.now()}-${idx + 1}`,
-          sequence: idx + 1,
-          questionType: q.questionType,
-          prompt: q.prompt,
-          options: q.options,
-          answerKey: q.answerKey,
-          rubric: q.rubric,
-          maxScore: q.maxScore,
-        })),
-      };
-      saveSharedAssessments([newAssessment, ...existing]);
+      if (
+        draftRecord.featureType === "material_draft" ||
+        draftRecord.featureType === "illustration"
+      ) {
+        const now = new Date();
+        const end = new Date(now.getTime() + 90 * 60_000);
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const fmt = (d: Date) =>
+          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+            d.getHours()
+          )}:${pad(d.getMinutes())}`;
+
+        const res = await fetch("/api/materials", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            chapterId: matchedChapter!.id,
+            classGroup,
+            title:
+              draftRecord.featureType === "illustration"
+                ? `Ilustrasi: ${cleanTopic}`
+                : cleanTopic,
+            content: draftRecord.resultText,
+            meetingNo: 1,
+            startAt: fmt(now),
+            endAt: fmt(end),
+            releaseAt: fmt(now),
+            status: "draft",
+            attachments: [],
+          }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setError(json.error || "Gagal menyimpan materi ke database.");
+          return;
+        }
+
+        const updatedLogs = logs.map((l) =>
+          l.id === draftRecord.id ? { ...l, status: "approved" as const } : l
+        );
+        setLogs(updatedLogs);
+        saveAiLogs(updatedLogs);
+        setCurrentDraft({ ...draftRecord, status: "approved" });
+
+        setActionNotice({
+          text: `Draft "${cleanTopic}" berhasil disimpan ke BAB "${matchedChapter!.title}" (status Draft) di menu Materi.`,
+          href: "/teacher/materials",
+          linkLabel: "Buka Halaman Materi",
+        });
+        return;
+      }
+
+      if (draftRecord.featureType === "questions") {
+        const qs =
+          draftRecord.structuredQuestions &&
+          draftRecord.structuredQuestions.length > 0
+            ? draftRecord.structuredQuestions
+            : [
+                {
+                  questionType: "essay" as const,
+                  prompt: draftRecord.resultText,
+                  options: [],
+                  answerKey: "",
+                  rubric: "Sesuai kunci jawaban guru.",
+                  maxScore: 100,
+                },
+              ];
+
+        const due = new Date(Date.now() + 7 * 86_400_000);
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const dueAt = `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(
+          due.getDate()
+        )}T23:59`;
+
+        const res = await fetch("/api/assessments", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            chapterId: matchedChapter?.id || undefined,
+            title: `Latihan AI: ${cleanTopic}`,
+            description: `Dibuat dengan bantuan ${draftRecord.modelName}${
+              matchedChapter ? ` • ${matchedChapter.title}` : ""
+            } — tinjau kembali soal sebelum diterbitkan.`,
+            assessmentType: "daily",
+            classGroup,
+            subject,
+            shuffleQuestions: false,
+            dueAt,
+            status: "draft",
+            questions: qs.map((q, idx) => ({
+              sequence: idx + 1,
+              questionType: q.questionType,
+              prompt: q.prompt,
+              options: q.options,
+              answerKey: q.answerKey,
+              rubric: q.rubric,
+              maxScore: q.maxScore,
+            })),
+          }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setError(json.error || "Gagal menyimpan soal ke database Tugas.");
+          return;
+        }
+
+        const updatedLogs = logs.map((l) =>
+          l.id === draftRecord.id ? { ...l, status: "approved" as const } : l
+        );
+        setLogs(updatedLogs);
+        saveAiLogs(updatedLogs);
+        setCurrentDraft({ ...draftRecord, status: "approved" });
+
+        setActionNotice({
+          text: `Draft soal "Latihan AI: ${cleanTopic}" (${qs.length} butir) berhasil disimpan ke menu Tugas sebagai Draft.`,
+          href: "/teacher/assignments",
+          linkLabel: "Buka Halaman Tugas",
+        });
+        return;
+      }
+
       setActionNotice({
-        text: `Draft soal "${newAssessment.title}" (${newAssessment.questions.length} butir beserta kunci & rubrik) langsung masuk ke daftar Tugas/Asesmen sebagai Draft.`,
-        href: "/teacher/assignments",
-        linkLabel: "Buka Halaman Tugas",
+        text: "Rekomendasi koreksi disetujui sebagai acuan penilaian.",
       });
-      return;
+    } finally {
+      setIsPushingDraft(false);
     }
-
-    setActionNotice({
-      text: "Rekomendasi koreksi disetujui sebagai acuan penilaian.",
-    });
   };
 
   const rejectDraft = (id: string) => {
@@ -575,6 +651,9 @@ export default function TeacherAiGeneratorPage() {
                       if (matching.length > 0 && !matching.some((c) => c.classGroup === classGroup)) {
                         setClassGroup(matching[0].classGroup);
                       }
+                      const nextSubjId = matching[0]?.subjectId || "";
+                      const subjChapters = chapterList.filter((c) => !nextSubjId || c.subjectId === nextSubjId);
+                      setSelectedChapterId(subjChapters[0]?.id || "");
                     }}
                     placeholder={isLoadingAssignments ? "Memuat mapel..." : "Pilih Mata Pelajaran"}
                     options={(teacherSubjects.length > 0 ? teacherSubjects : []).map((s) => ({
@@ -601,7 +680,37 @@ export default function TeacherAiGeneratorPage() {
 
               <div>
                 <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
-                  {activeTab === "grading_assist" ? "Pertanyaan / Soal" : "Topik / Judul BAB"}
+                  Pilih BAB Tujuan (dari BAB &amp; TP)
+                </label>
+                <ScrollSelect
+                  value={selectedChapterId}
+                  onChange={(val) => {
+                    setSelectedChapterId(val);
+                    const ch = filteredChapters.find((c) => c.id === val);
+                    if (ch) {
+                      if (!topic.trim()) setTopic(ch.title);
+                      if (!objectives.trim() && ch.objectives.length > 0) {
+                        setObjectives(ch.objectives.join("; "));
+                      }
+                    }
+                  }}
+                  placeholder={
+                    isLoadingAssignments
+                      ? "Memuat daftar BAB..."
+                      : filteredChapters.length === 0
+                      ? "Belum ada BAB untuk mapel ini"
+                      : "Pilih BAB tujuan"
+                  }
+                  options={filteredChapters.map((c) => ({
+                    value: c.id,
+                    label: c.title,
+                  }))}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                  {activeTab === "grading_assist" ? "Pertanyaan / Soal" : "Topik / Judul Materi"}
                 </label>
                 <input
                   type="text"
@@ -862,15 +971,22 @@ export default function TeacherAiGeneratorPage() {
                     </button>
                     <button
                       type="button"
+                      disabled={isPushingDraft}
                       onClick={() => approveAndPushDraft(currentDraft)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {currentDraft.featureType === "material_draft" ||
-                      currentDraft.featureType === "illustration"
-                        ? "Setujui & Masukkan ke Materi"
+                      {isPushingDraft ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      {isPushingDraft
+                        ? "Menyimpan..."
+                        : currentDraft.featureType === "material_draft" ||
+                          currentDraft.featureType === "illustration"
+                        ? "Setujui & Kirim ke Materi"
                         : currentDraft.featureType === "questions"
-                        ? "Setujui & Masukkan ke Tugas"
+                        ? "Setujui & Kirim ke Tugas"
                         : "Setujui Rekomendasi"}
                     </button>
                   </div>

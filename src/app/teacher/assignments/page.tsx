@@ -97,10 +97,16 @@ export default function TeacherAssignmentsPage() {
   const loadServerAssessments = async () => {
     const client = getSupabaseBrowserClient();
     if (!client) return;
-    const { data } = await client.auth.getSession();
-    const token = data.session?.access_token;
+    let { data } = await client.auth.getSession();
+    let token = data.session?.access_token;
+    if (!token) {
+      await new Promise((r) => setTimeout(r, 300));
+      const retry = await client.auth.getSession();
+      token = retry.data.session?.access_token;
+    }
     if (!token) return;
     const res = await fetch("/api/assessments", {
+      cache: "no-store",
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return;
@@ -112,7 +118,6 @@ export default function TeacherAssignmentsPage() {
   };
 
   useEffect(() => {
-    setAssessments(loadSharedAssessments());
     setAttempts(loadAssessmentAttempts());
     loadServerAssessments();
     fetchTeacherAssignments().then((rows) => {
@@ -333,6 +338,21 @@ export default function TeacherAssignmentsPage() {
     }
   };
 
+  const handleDeleteAssessment = async (asm: AssessmentRecord) => {
+    if (!window.confirm(`Hapus tugas/soal "${asm.title}"?`)) return;
+    const client = getSupabaseBrowserClient();
+    const sessionRes = client ? await client.auth.getSession() : null;
+    const token = sessionRes?.data.session?.access_token;
+    if (!token) return;
+    const res = await fetch(`/api/assessments?id=${encodeURIComponent(asm.id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      await loadServerAssessments();
+    }
+  };
+
   const handleSaveManualGrade = (attemptId: string) => {
     const rawScore = Number(manualScores[attemptId]);
     if (!Number.isFinite(rawScore) || rawScore < 0) return;
@@ -469,6 +489,15 @@ export default function TeacherAssignmentsPage() {
                           <Clock className="w-3.5 h-3.5" />
                         )}
                         Ubah Status
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAssessment(asm)}
+                        className="px-3 py-1.5 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer flex items-center gap-1.5"
+                        title="Hapus tugas"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Hapus
                       </button>
                     </div>
                   </div>

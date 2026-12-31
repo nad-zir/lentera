@@ -472,6 +472,27 @@ export default function TeacherMaterialsPage() {
     saveSharedMaterials(updated);
   };
 
+  const handleDeleteMaterial = async (m: MaterialRecord) => {
+    if (!window.confirm(`Hapus materi "${m.title}" dari kelas ${m.classGroup}?`)) return;
+    setFormError(null);
+    const token = await getAuthToken();
+    if (!token) {
+      setFormError("Sesi autentikasi tidak ditemukan.");
+      return;
+    }
+    const res = await fetch(`/api/materials?id=${encodeURIComponent(m.id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setFormError(json.error || "Gagal menghapus materi.");
+      return;
+    }
+    setCopyNotice(`Materi "${m.title}" berhasil dihapus.`);
+    await loadServerMaterials();
+  };
+
   return (
     <RoleGuard allowedRoles={TEACHER_ROLES}>
       <Layout>
@@ -650,6 +671,15 @@ export default function TeacherMaterialsPage() {
                         <FileEdit className="w-3.5 h-3.5" />
                       )}
                       Ubah Status
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMaterial(m)}
+                      className="px-3 py-1.5 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer flex items-center gap-1.5"
+                      title="Hapus materi"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Hapus
                     </button>
                   </div>
                 </div>

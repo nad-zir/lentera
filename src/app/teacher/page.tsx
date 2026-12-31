@@ -157,7 +157,7 @@ export default function TeacherDashboard() {
         </div>
 
         {/* Bento Classes & Subjects Tile */}
-        <div className="md:col-span-7 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm">
+        <div className="md:col-span-7 bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-[var(--pk-primary)]" />
@@ -165,44 +165,49 @@ export default function TeacherDashboard() {
             </h2>
             <Link href="/teacher/classes" className="text-xs font-bold text-[var(--pk-primary)] hover:underline">Lihat Semua</Link>
           </div>
-          <div className="space-y-3">
-            {classes.length === 0 ? (
-              <p className="text-sm text-[var(--pk-muted)] py-6 text-center">
-                Belum ada penugasan kelas &amp; mapel. Hubungi Admin untuk menugaskan mata pelajaran ke akun Anda.
-              </p>
-            ) : (
-              classes.map((cls) => (
-                <div key={cls.id} className="p-4 rounded-2xl border border-[var(--pk-border)] hover:border-[var(--pk-primary)]/40 hover:bg-[var(--pk-hover)] transition-all">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <h3 className="font-display font-bold text-sm text-[var(--pk-text)] truncate">
-                        {cls.subject} — {cls.classGroup}
-                      </h3>
-                      <p className="text-xs text-[var(--pk-muted)] mt-0.5">
-                        {cls.level} • {cls.students} Siswa
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 bg-emerald-100 text-emerald-800">
-                      {cls.chaptersCount} BAB
-                    </span>
+          {classes.length === 0 ? (
+            <p className="text-sm text-[var(--pk-muted)] py-8 text-center">
+              Belum ada penugasan kelas &amp; mapel. Hubungi Admin untuk menugaskan mata pelajaran ke akun Anda.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {classes.map((cls) => (
+                <Link
+                  key={cls.id}
+                  href={`/teacher/materials?classGroup=${encodeURIComponent(cls.classGroup)}&subject=${encodeURIComponent(cls.subject)}`}
+                  className="p-3.5 rounded-2xl border border-[var(--pk-border)] bg-[var(--pk-background)]/50 hover:border-[var(--pk-primary)]/40 hover:bg-[var(--pk-hover)] transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <h3 className="font-display font-bold text-xs text-[var(--pk-text)] truncate">
+                      {cls.subject}
+                    </h3>
+                    <p className="text-[11px] font-semibold text-[var(--pk-primary)] mt-0.5 truncate">
+                      {cls.classGroup}
+                    </p>
+                    <p className="text-[10px] text-[var(--pk-muted)] mt-0.5 truncate">
+                      {cls.level} • {cls.students} Siswa
+                    </p>
                   </div>
-                </div>
-              ))
-            )}
-          </div>
+                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 bg-emerald-100 text-emerald-800">
+                    {cls.chaptersCount} BAB
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Bento Quick Actions & Submissions Tile */}
-        <div className="md:col-span-5 space-y-4">
-          <div className="bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm">
-            <div className="flex items-center justify-between mb-3">
+        <div className="md:col-span-5 flex flex-col gap-4">
+          <div className="bg-[var(--pk-surface)] rounded-3xl p-5 border border-[var(--pk-border)] shadow-sm">
+            <div className="flex items-center justify-between mb-2">
               <h2 className="text-base font-display font-bold text-[var(--pk-text)] flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-[var(--pk-primary)]" />
                 Tugas Terkumpul
               </h2>
               <span className="px-2.5 py-0.5 bg-amber-100 text-amber-800 text-[11px] font-bold rounded-lg">{submissions.length} Baru</span>
             </div>
-            <p className="text-xs text-[var(--pk-muted)] py-3 text-center">
+            <p className="text-xs text-[var(--pk-muted)] py-2 text-center">
               Belum ada pengumpulan tugas baru.
             </p>
             <Link
@@ -214,7 +219,7 @@ export default function TeacherDashboard() {
             </Link>
           </div>
 
-          <div className="bg-[var(--pk-surface)] rounded-3xl p-6 border border-[var(--pk-border)] shadow-sm">
+          <div className="bg-[var(--pk-surface)] rounded-3xl p-5 border border-[var(--pk-border)] shadow-sm flex-1 flex flex-col justify-between">
             <h2 className="text-base font-display font-bold text-[var(--pk-text)] mb-3 flex items-center gap-2">
               <Clock className="w-4 h-4 text-[var(--pk-primary)]" />
               Akses Cepat Guru
