@@ -21,6 +21,7 @@ import {
   AlertCircle,
   Trash2,
   Layers,
+  RefreshCw,
 } from "lucide-react";
 
 const TEACHER_ROLES: UserRole[] = ["teacher"];
@@ -47,60 +48,75 @@ export default function TeacherChaptersPage() {
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [chapters, setChapters] = useState<ChapterItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
-  const loadChapters = async (subjectsList?: { id: string; name: string }[]) => {
+  const getAuthToken = async (): Promise<string | null> => {
     const client = getSupabaseBrowserClient();
-    if (!client) {
-      setIsLoading(false);
-      return;
-    }
+    if (!client) return null;
     const { data } = await client.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) {
-      setIsLoading(false);
-      return;
-    }
-
-    const res = await fetch("/api/teacher/chapters", {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) {
-      setIsLoading(false);
-      return;
-    }
-
-    const json = (await res.json()) as {
-      chapters?: Array<{
-        id: string;
-        subject_id: string;
-        title: string;
-        description?: string | null;
-        sequence: number;
-        status: ChapterStatus;
-        learning_objectives?: Array<{ id: string; description: string; sequence: number }>;
-      }>;
-    };
-
-    const refSubjects = subjectsList ?? assignedSubjects;
-    const mapped: ChapterItem[] = (json.chapters ?? []).map((ch) => ({
-      id: ch.id,
-      subjectId: ch.subject_id,
-      subjectName: refSubjects.find((s) => s.id === ch.subject_id)?.name || "Mata Pelajaran",
-      title: ch.title,
-      description: ch.description || "",
-      sequence: ch.sequence,
-      status: ch.status,
-      objectives: (ch.learning_objectives ?? []).sort((a, b) => a.sequence - b.sequence),
-    }));
-    setChapters(mapped);
-    setIsLoading(false);
+    if (data.session?.access_token) return data.session.access_token;
+    await new Promise((r) => setTimeout(r, 300));
+    const retry = await client.auth.getSession();
+    return retry.data.session?.access_token ?? null;
   };
 
-  useEffect(() => {
-    let active = true;
-    fetchTeacherAssignments().then((rows) => {
-      if (!active) return;
+  const loadChapters = async (subjectsList?: { id: string; name: string }[], manualRefresh = false) => {
+    if (manualRefresh) setIsRefreshing(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+
+      const res = await fetch("/api/teacher/chapters", {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+
+      const json = (await res.json()) as {
+        chapters?: Array<{
+          id: string;
+          subject_id: string;
+          title: string;
+          description?: string | null;
+          sequence: number;
+          status: ChapterStatus;
+          learning_objectives?: Array<{ id: string; description: string; sequence: number }>;
+        }>;
+      };
+
+      const refSubjects = subjectsList ?? assignedSubjects;
+      const mapped: ChapterItem[] = (json.chapters ?? []).map((ch) => ({
+        id: ch.id,
+        subjectId: ch.subject_id,
+        subjectName: refSubjects.find((s) => s.id === ch.subject_id)?.name || "Mata Pelajaran",
+        title: ch.title,
+        description: ch.description || "",
+        sequence: ch.sequence,
+        status: ch.status,
+        objectives: (ch.learning_objectives ?? []).sort((a, b) => a.sequence - b.sequence),
+      }));
+      setChapters(mapped);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  const loadAllData = async (manualRefresh = false) => {
+    if (manualRefresh) setIsRefreshing(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+
+      const [rows, chRes] = await Promise.all([
+        fetchTeacherAssignments(),
+        fetch("/api/teacher/chapters", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+
       const subjMap = new Map<string, string>();
       for (const r of rows) {
         if (r.subjectId && r.subject) {
@@ -110,12 +126,51 @@ export default function TeacherChaptersPage() {
       const uniqueSubjects = Array.from(subjMap.entries()).map(([id, name]) => ({ id, name }));
       setAssignedSubjects(uniqueSubjects);
       if (uniqueSubjects.length > 0) {
-        setSelectedSubjectId((prev) => prev || uniqueSubjects[0].id);
+        setSelectedSubjectId((prev) =>
+          uniqueSubjects.some((s) => s.id === prev) ? prev : uniqueSubjects[0].id
+        );
       }
-      loadChapters(uniqueSubjects);
-    });
+
+      if (chRes.ok) {
+        const json = (await chRes.json()) as {
+          chapters?: Array<{
+            id: string;
+            subject_id: string;
+            title: string;
+            description?: string | null;
+            sequence: number;
+            status: ChapterStatus;
+            learning_objectives?: Array<{ id: string; description: string; sequence: number }>;
+          }>;
+        };
+        const mapped: ChapterItem[] = (json.chapters ?? []).map((ch) => ({
+          id: ch.id,
+          subjectId: ch.subject_id,
+          subjectName: uniqueSubjects.find((s) => s.id === ch.subject_id)?.name || "Mata Pelajaran",
+          title: ch.title,
+          description: ch.description || "",
+          sequence: ch.sequence,
+          status: ch.status,
+          objectives: (ch.learning_objectives ?? []).sort((a, b) => a.sequence - b.sequence),
+        }));
+        setChapters(mapped);
+      }
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAllData(false);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadAllData(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      active = false;
+      document.removeEventListener("visibilitychange", onVisibility);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -308,14 +363,25 @@ export default function TeacherChaptersPage() {
                 Susun struktur BAB untuk mata pelajaran yang Anda ampu. Setiap BAB wajib memiliki 1–3 TP.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white rounded-xl font-bold text-sm shadow-md transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah BAB Baru
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => loadAllData(true)}
+                disabled={isRefreshing}
+                className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] text-[var(--pk-text)] rounded-xl font-bold text-xs transition-all cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[var(--pk-primary)] ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Menyegarkan..." : "Muat Ulang"}
+              </button>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white rounded-xl font-bold text-sm shadow-md transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah BAB Baru
+              </button>
+            </div>
           </div>
 
           {/* Subject Filter & Archive Toggle */}

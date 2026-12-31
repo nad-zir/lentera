@@ -5,6 +5,8 @@ import {
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   if (!isSupabaseServerConfigured()) {
     return NextResponse.json({ error: "Supabase belum dikonfigurasi." }, { status: 503 });

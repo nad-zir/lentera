@@ -17,7 +17,6 @@ import {
   type MaterialAttachmentInput,
 } from "@/lib/validation/materials";
 import {
-  loadSharedMaterials,
   saveSharedMaterials,
   type ChapterOption,
   type MaterialRecord,
@@ -41,6 +40,7 @@ import {
   Sparkles,
   Copy,
   X,
+  RefreshCw,
 } from "lucide-react";
 
 const TEACHER_ROLES: UserRole[] = ["teacher"];
@@ -87,6 +87,8 @@ export default function TeacherMaterialsPage() {
   const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>([]);
   const [chapterOptions, setChapterOptions] = useState<ChapterOption[]>([]);
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -154,13 +156,21 @@ export default function TeacherMaterialsPage() {
     }
   };
 
-  const loadServerMaterials = async () => {
+  const getAuthToken = async (): Promise<string | null> => {
     const client = getSupabaseBrowserClient();
-    if (!client) return;
+    if (!client) return null;
     const { data } = await client.auth.getSession();
-    const token = data.session?.access_token;
+    if (data.session?.access_token) return data.session.access_token;
+    await new Promise((r) => setTimeout(r, 300));
+    const retry = await client.auth.getSession();
+    return retry.data.session?.access_token ?? null;
+  };
+
+  const loadServerMaterials = async () => {
+    const token = await getAuthToken();
     if (!token) return;
     const res = await fetch("/api/materials", {
+      cache: "no-store",
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return;
@@ -171,45 +181,77 @@ export default function TeacherMaterialsPage() {
     }
   };
 
-  useEffect(() => {
-    setMaterials(loadSharedMaterials());
-    loadServerMaterials();
+  const loadAllData = async (manualRefresh = false) => {
+    if (manualRefresh) setIsRefreshing(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
 
-    fetchTeacherAssignments().then(async (rows) => {
+      const [matRes, chRes, rows] = await Promise.all([
+        fetch("/api/materials", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch("/api/teacher/chapters", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetchTeacherAssignments(),
+      ]);
+
+      if (matRes.ok) {
+        const json = (await matRes.json()) as { materials?: MaterialRecord[] };
+        if (Array.isArray(json.materials)) {
+          setMaterials(json.materials);
+          saveSharedMaterials(json.materials);
+        }
+      }
+
       setAssignedClasses(rows);
       if (rows.length > 0) {
         setClassGroup((prev) =>
           rows.some((r) => r.classGroup === prev) ? prev : rows[0].classGroup
         );
       }
-      const client = getSupabaseBrowserClient();
-      const sessionRes = client ? await client.auth.getSession() : null;
-      const token = sessionRes?.data.session?.access_token;
-      if (!token) return;
-      const chRes = await fetch("/api/teacher/chapters", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!chRes.ok) return;
-      const chJson = (await chRes.json()) as {
-        chapters?: Array<{
-          id: string;
-          subject_id: string;
-          title: string;
-          learning_objectives?: Array<{ id: string; sequence: number; description: string }>;
-        }>;
-      };
-      const subjNameById = new Map(rows.map((r) => [r.subjectId || "", r.subject]));
-      const mappedChapters: ChapterOption[] = (chJson.chapters ?? []).map((c) => ({
-        id: c.id,
-        title: c.title,
-        subject: subjNameById.get(c.subject_id) || "Mata Pelajaran",
-        objectives: (c.learning_objectives ?? []).sort((a, b) => a.sequence - b.sequence),
-      }));
-      setChapterOptions(mappedChapters);
-      if (mappedChapters.length > 0) {
-        setChapterId((prev) => prev || mappedChapters[0].id);
+
+      if (chRes.ok) {
+        const chJson = (await chRes.json()) as {
+          chapters?: Array<{
+            id: string;
+            subject_id: string;
+            title: string;
+            learning_objectives?: Array<{ id: string; sequence: number; description: string }>;
+          }>;
+        };
+        const subjNameById = new Map(rows.map((r) => [r.subjectId || "", r.subject]));
+        const mappedChapters: ChapterOption[] = (chJson.chapters ?? []).map((c) => ({
+          id: c.id,
+          title: c.title,
+          subject: subjNameById.get(c.subject_id) || "Mata Pelajaran",
+          objectives: (c.learning_objectives ?? []).sort((a, b) => a.sequence - b.sequence),
+        }));
+        setChapterOptions(mappedChapters);
+        if (mappedChapters.length > 0) {
+          setChapterId((prev) =>
+            mappedChapters.some((c) => c.id === prev) ? prev : mappedChapters[0].id
+          );
+        }
       }
-    });
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAllData(false);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadAllData(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -223,6 +265,11 @@ export default function TeacherMaterialsPage() {
         setFilterSubject(qSubject);
       }
     }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const teacherClassGroups = Array.from(new Set(assignedClasses.map((c) => c.classGroup)));
@@ -439,14 +486,25 @@ export default function TeacherMaterialsPage() {
                 Mendukung materi panjang, dokumen PDF / Word / Excel / PowerPoint / Gambar, dan tautan YouTube. Tersimpan otomatis lintas role di browser ini.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openCreateEditor}
-              className="shrink-0 whitespace-nowrap flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white rounded-xl font-bold text-sm shadow-md transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              Buat Materi Baru
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => loadAllData(true)}
+                disabled={isRefreshing}
+                className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] text-[var(--pk-text)] rounded-xl font-bold text-xs transition-all cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[var(--pk-primary)] ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Menyegarkan..." : "Muat Ulang"}
+              </button>
+              <button
+                type="button"
+                onClick={openCreateEditor}
+                className="whitespace-nowrap flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--pk-primary)] hover:bg-[var(--pk-primary-hover)] text-white rounded-xl font-bold text-sm shadow-md transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                Buat Materi Baru
+              </button>
+            </div>
           </div>
 
           {/* Filter Kelas & Mata Pelajaran */}
@@ -506,7 +564,11 @@ export default function TeacherMaterialsPage() {
           )}
 
           <div className="space-y-4 pb-16">
-            {filteredMaterials.length === 0 ? (
+            {isLoading ? (
+              <div className="bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center text-sm text-[var(--pk-muted)]">
+                Memuat materi pembelajaran terbaru dari database...
+              </div>
+            ) : filteredMaterials.length === 0 ? (
               <div className="bg-[var(--pk-surface)] p-8 rounded-2xl border border-[var(--pk-border)] text-center space-y-2">
                 <p className="text-sm font-bold text-[var(--pk-text)]">
                   Belum ada materi untuk filter yang dipilih

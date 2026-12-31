@@ -12,7 +12,6 @@ import {
   type MaterialAttachmentInput,
 } from "@/lib/validation/materials";
 import {
-  loadSharedMaterials,
   saveSharedMaterials,
   type MaterialRecord,
 } from "@/lib/storage/materials-store";
@@ -33,6 +32,7 @@ import {
   ExternalLink,
   ChevronRight,
   Lock,
+  RefreshCw,
 } from "lucide-react";
 
 const STUDENT_ROLES: UserRole[] = ["student"];
@@ -203,22 +203,33 @@ export default function StudentClassesPage() {
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>("Semua");
   const [activeMaterial, setActiveMaterial] = useState<MaterialRecord | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  useEffect(() => {
-    setMaterials(loadSharedMaterials());
-    let active = true;
-    async function load() {
+  const loadStudentMaterials = async (manualRefresh = false) => {
+    if (manualRefresh) setIsRefreshing(true);
+    try {
       const client = getSupabaseBrowserClient();
       if (!client) return;
-      const { data } = await client.auth.getSession();
-      const token = data.session?.access_token;
+      let { data } = await client.auth.getSession();
+      let token = data.session?.access_token;
+      if (!token) {
+        await new Promise((r) => setTimeout(r, 300));
+        const retry = await client.auth.getSession();
+        token = retry.data.session?.access_token;
+      }
       if (!token) return;
 
       const [meRes, matRes] = await Promise.all([
-        fetch("/api/portal/me", { headers: { Authorization: `Bearer ${token}` } }),
-        fetch("/api/materials", { headers: { Authorization: `Bearer ${token}` } }),
+        fetch("/api/portal/me", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch("/api/materials", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
       ]);
-      if (!active) return;
 
       if (meRes.ok) {
         const meJson = (await meRes.json()) as {
@@ -235,11 +246,24 @@ export default function StudentClassesPage() {
           saveSharedMaterials(matJson.materials);
         }
       }
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
     }
-    load();
-    return () => {
-      active = false;
+  };
+
+  useEffect(() => {
+    loadStudentMaterials(false);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadStudentMaterials(false);
+      }
     };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const accessibleMaterials = materials.filter((m) =>
@@ -268,9 +292,20 @@ export default function StudentClassesPage() {
                 Rombel aktif Anda di SIAKAD PKBM
               </p>
             </div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] text-xs font-semibold text-[var(--pk-muted)]">
-              <Lock className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
-              Materi terbit untuk kelas Anda
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => loadStudentMaterials(true)}
+                disabled={isRefreshing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] text-xs font-bold text-[var(--pk-text)] cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[var(--pk-primary)] ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Menyegarkan..." : "Muat Ulang"}
+              </button>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] text-xs font-semibold text-[var(--pk-muted)]">
+                <Lock className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
+                Materi terbit untuk kelas Anda
+              </div>
             </div>
           </div>
 
@@ -422,7 +457,11 @@ export default function StudentClassesPage() {
                   </div>
                 </div>
 
-                {filteredMaterials.length === 0 ? (
+                {isLoading ? (
+                  <div className="py-8 px-4 text-center rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)] text-sm text-[var(--pk-muted)]">
+                    Memuat daftar materi terbaru dari database...
+                  </div>
+                ) : filteredMaterials.length === 0 ? (
                   <div className="py-8 px-4 text-center rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)] space-y-1">
                     <p className="text-sm font-bold text-[var(--pk-text)]">
                       Belum ada materi terbit untuk {selectedSubject === "Semua" ? "kelas ini" : `mata pelajaran ${selectedSubject}`}

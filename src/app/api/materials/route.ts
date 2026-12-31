@@ -9,6 +9,8 @@ import {
   type MaterialAttachmentInput,
 } from "@/lib/validation/materials";
 
+export const dynamic = "force-dynamic";
+
 async function getAuthContext(request: Request) {
   if (!isSupabaseServerConfigured()) {
     return {
@@ -169,7 +171,10 @@ export async function GET(request: Request) {
       };
     });
 
-  return NextResponse.json({ materials });
+  return NextResponse.json(
+    { materials },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } }
+  );
 }
 
 export async function POST(request: Request) {

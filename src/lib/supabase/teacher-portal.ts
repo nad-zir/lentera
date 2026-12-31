@@ -41,6 +41,7 @@ export async function fetchTeacherAssignments(): Promise<TeacherAssignedClass[]>
   if (!token) return getCachedTeacherAssignments();
 
   const res = await fetch("/api/portal/me", {
+    cache: "no-store",
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) return getCachedTeacherAssignments();

@@ -6,6 +6,8 @@ import {
 } from "@/lib/supabase/server";
 import { validateChapterPayload } from "@/lib/validation/chapters";
 
+export const dynamic = "force-dynamic";
+
 async function requireTeacherOrAdmin(request: Request): Promise<
   | { ok: true; userId: string; role: "admin" | "teacher" }
   | { ok: false; response: NextResponse }
@@ -83,7 +85,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Gagal memuat daftar BAB." }, { status: 500 });
   }
 
-  return NextResponse.json({ chapters: data || [] });
+  return NextResponse.json(
+    { chapters: data || [] },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } }
+  );
 }
 
 export async function POST(request: Request) {
