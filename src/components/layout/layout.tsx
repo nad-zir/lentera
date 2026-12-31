@@ -46,6 +46,8 @@ export function Layout({ children }: LayoutProps) {
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profEmail, setProfEmail] = useState("");
   const [profName, setProfName] = useState("");
   const [profPhone, setProfPhone] = useState("");
   const [profGender, setProfGender] = useState<"" | "L" | "P">("");
@@ -142,6 +144,7 @@ export function Layout({ children }: LayoutProps) {
       setUserAvatar(profAvatar);
       localStorage.setItem("user-name", profName.trim());
       setProfSuccess("Data diri dan profil berhasil diperbarui.");
+      setIsEditingProfile(false);
     } catch {
       setProfError("Terjadi kesalahan saat menyimpan profil.");
     } finally {
@@ -216,6 +219,7 @@ export function Layout({ children }: LayoutProps) {
               const payload = (await res.json()) as {
                 profile?: {
                   full_name?: string;
+                  email?: string;
                   role?: string;
                   phone?: string | null;
                   avatar_key?: string | null;
@@ -232,6 +236,9 @@ export function Layout({ children }: LayoutProps) {
                   setUserName(payload.profile.full_name);
                   setProfName(payload.profile.full_name);
                   localStorage.setItem("user-name", payload.profile.full_name);
+                }
+                if (payload.profile.email) {
+                  setProfEmail(payload.profile.email);
                 }
                 if (payload.profile.role) {
                   const r = String(payload.profile.role).toLowerCase();
@@ -443,6 +450,7 @@ export function Layout({ children }: LayoutProps) {
               onClick={() => {
                 setProfError(null);
                 setProfSuccess(null);
+                setIsEditingProfile(false);
                 setIsProfileModalOpen(true);
               }}
               title="Edit Data Diri & Foto Profil"
@@ -499,7 +507,7 @@ export function Layout({ children }: LayoutProps) {
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-bold text-[var(--pk-text)] flex items-center gap-2">
                   <UserCog className="w-5 h-5 text-[var(--pk-primary)]" />
-                  Edit Data Diri &amp; Foto Profil
+                  {isEditingProfile ? "Edit Data Diri & Foto Profil" : "Identitas & Data Diri"}
                 </h3>
                 <button
                   type="button"
@@ -509,17 +517,98 @@ export function Layout({ children }: LayoutProps) {
                   <X className="w-4 h-4" />
                 </button>
               </div>
+              {profError && (
+                <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                  {profError}
+                </div>
+              )}
+              {profSuccess && (
+                <div className="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                  {profSuccess}
+                </div>
+              )}
+              {!isEditingProfile ? (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-4 p-4 rounded-2xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+                    {profAvatar ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={profAvatar}
+                        alt={profName || userName}
+                        className="w-16 h-16 rounded-2xl object-cover border border-[var(--pk-border)] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-16 h-16 rounded-2xl pk-gradient-bg text-white flex items-center justify-center font-display font-bold text-lg shrink-0">
+                        {getInitials(profName || userName)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-base font-bold text-[var(--pk-text)] truncate">
+                        {profName || userName}
+                      </p>
+                      <p className="text-xs font-semibold text-[var(--pk-primary)]">
+                        {roleLabel}
+                      </p>
+                      {profEmail && (
+                        <p className="text-xs text-[var(--pk-muted)] truncate mt-0.5">
+                          {profEmail}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+                      <p className="text-[10px] font-bold text-[var(--pk-muted)] uppercase">Tanggal Lahir</p>
+                      <p className="font-semibold text-[var(--pk-text)] mt-0.5">{profBirthDate || "Belum diisi"}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+                      <p className="text-[10px] font-bold text-[var(--pk-muted)] uppercase">Jenis Kelamin</p>
+                      <p className="font-semibold text-[var(--pk-text)] mt-0.5">
+                        {profGender === "L" ? "Laki-laki" : profGender === "P" ? "Perempuan" : "Belum diisi"}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)] col-span-2">
+                      <p className="text-[10px] font-bold text-[var(--pk-muted)] uppercase">No. HP / WhatsApp</p>
+                      <p className="font-semibold text-[var(--pk-text)] mt-0.5">{profPhone || "Belum diisi"}</p>
+                    </div>
+                    {(userRole === "teacher" || userRole === "principal") && (
+                      <>
+                        <div className="p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+                          <p className="text-[10px] font-bold text-[var(--pk-muted)] uppercase">NIP / NUPTK</p>
+                          <p className="font-semibold text-[var(--pk-text)] mt-0.5">{profNip || "Belum diisi"}</p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-[var(--pk-background)] border border-[var(--pk-border)]">
+                          <p className="text-[10px] font-bold text-[var(--pk-muted)] uppercase">Gelar Akademik</p>
+                          <p className="font-semibold text-[var(--pk-text)] mt-0.5">{profTitle || "Belum diisi"}</p>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsProfileModalOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-muted)] cursor-pointer"
+                    >
+                      Tutup
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfError(null);
+                        setProfSuccess(null);
+                        setIsEditingProfile(true);
+                      }}
+                      className="px-5 py-2 rounded-xl bg-[var(--pk-primary)] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Edit Data Diri
+                    </button>
+                  </div>
+                </div>
+              ) : (
               <form onSubmit={handleSaveProfile} className="space-y-4">
-                {profError && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                    {profError}
-                  </div>
-                )}
-                {profSuccess && (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
-                    {profSuccess}
-                  </div>
-                )}
 
                 <div className="flex items-center gap-4">
                   {profAvatar ? (
@@ -647,10 +736,10 @@ export function Layout({ children }: LayoutProps) {
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setIsProfileModalOpen(false)}
+                    onClick={() => setIsEditingProfile(false)}
                     className="px-4 py-2 rounded-xl border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-muted)] cursor-pointer"
                   >
-                    Tutup
+                    Batal
                   </button>
                   <button
                     type="submit"
@@ -661,6 +750,7 @@ export function Layout({ children }: LayoutProps) {
                   </button>
                 </div>
               </form>
+              )}
             </div>
           </div>
         )}
