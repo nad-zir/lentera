@@ -97,6 +97,43 @@ function buildEducationalSvgDataUrl(req: AiGenerateRequestInput): string {
   return `data:image/svg+xml;base64,${base64}`;
 }
 
+async function generateEducationalImageDataUrl(
+  req: AiGenerateRequestInput
+): Promise<string> {
+  try {
+    const visualPrompt = [
+      `Educational textbook scientific diagram and labeled illustration about "${req.topic}"`,
+      `for subject ${req.subject}`,
+      req.objectives ? `covering ${req.objectives.slice(0, 120)}` : "",
+      `clean white background, clear vector textbook style, detailed labeled visual diagram, high clarity, no watermark`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+      visualPrompt
+    )}?width=960&height=540&nologo=true`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      const contentType = res.headers.get("content-type") || "image/jpeg";
+      if (contentType.startsWith("image/")) {
+        const buffer = Buffer.from(await res.arrayBuffer());
+        if (buffer.byteLength > 2000) {
+          return `data:${contentType.split(";")[0]};base64,${buffer.toString("base64")}`;
+        }
+      }
+    }
+  } catch {
+    // Fallback ke ilustrasi SVG lokal jika layanan gambar tidak terjangkau
+  }
+  return buildEducationalSvgDataUrl(req);
+}
+
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -702,7 +739,7 @@ export async function POST(request: Request) {
     check.data.featureType === "illustration" ||
     (check.data.featureType === "material_draft" &&
       check.data.includeIllustration !== false)
-      ? buildEducationalSvgDataUrl(check.data)
+      ? await generateEducationalImageDataUrl(check.data)
       : undefined;
 
   const structuredQuestions =

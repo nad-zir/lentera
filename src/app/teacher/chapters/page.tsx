@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fetchTeacherAssignments } from "@/lib/supabase/teacher-portal";
 import {
   validateChapterPayload,
@@ -41,70 +42,83 @@ interface ChapterItem {
   objectives: LearningObjective[];
 }
 
-const ASSIGNED_SUBJECTS = [
-  { id: "sub-mtk", name: "Matematika (Paket C)" },
-  { id: "sub-ind", name: "Bahasa Indonesia (Paket B)" },
-];
-
-const INITIAL_CHAPTERS: ChapterItem[] = [
-  {
-    id: "ch-1",
-    subjectId: "sub-mtk",
-    subjectName: "Matematika (Paket C)",
-    title: "BAB 1: Persamaan & Pertidaksamaan Linear",
-    description: "Konsep dasar persamaan linear satu variabel dan penerapannya.",
-    sequence: 1,
-    status: "published",
-    objectives: [
-      { id: "tp-1", sequence: 1, description: "Menentukan himpunan penyelesaian persamaan linear satu variabel." },
-      { id: "tp-2", sequence: 2, description: "Menyelesaikan masalah kontekstual menggunakan pertidaksamaan linear." },
-    ],
-  },
-  {
-    id: "ch-2",
-    subjectId: "sub-mtk",
-    subjectName: "Matematika (Paket C)",
-    title: "BAB 2: Turunan Fungsi Aljabar",
-    description: "Pengenalan limit dan aturan turunan fungsi aljabar.",
-    sequence: 2,
-    status: "draft",
-    objectives: [
-      { id: "tp-3", sequence: 1, description: "Memahami definisi turunan fungsi sebagai laju perubahan." },
-      { id: "tp-4", sequence: 2, description: "Menentukan turunan pertama fungsi aljabar sederhana." },
-      { id: "tp-5", sequence: 3, description: "Menentukan titik stasioner fungsi aljabar." },
-    ],
-  },
-  {
-    id: "ch-3",
-    subjectId: "sub-ind",
-    subjectName: "Bahasa Indonesia (Paket B)",
-    title: "BAB 1: Struktur Teks Eksposisi",
-    description: "Mengidentifikasi tesis, argumentasi, dan penegasan ulang.",
-    sequence: 1,
-    status: "published",
-    objectives: [
-      { id: "tp-6", sequence: 1, description: "Mengidentifikasi struktur dan kaidah kebahasaan teks eksposisi." },
-    ],
-  },
-];
-
 export default function TeacherChaptersPage() {
-  const [assignedSubjects, setAssignedSubjects] = useState<{ id: string; name: string }[]>(ASSIGNED_SUBJECTS);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(ASSIGNED_SUBJECTS[0].id);
+  const [assignedSubjects, setAssignedSubjects] = useState<{ id: string; name: string }[]>([]);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
+  const [chapters, setChapters] = useState<ChapterItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showArchived, setShowArchived] = useState(false);
+
+  const loadChapters = async (subjectsList?: { id: string; name: string }[]) => {
+    const client = getSupabaseBrowserClient();
+    if (!client) {
+      setIsLoading(false);
+      return;
+    }
+    const { data } = await client.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
+
+    const res = await fetch("/api/teacher/chapters", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      setIsLoading(false);
+      return;
+    }
+
+    const json = (await res.json()) as {
+      chapters?: Array<{
+        id: string;
+        subject_id: string;
+        title: string;
+        description?: string | null;
+        sequence: number;
+        status: ChapterStatus;
+        learning_objectives?: Array<{ id: string; description: string; sequence: number }>;
+      }>;
+    };
+
+    const refSubjects = subjectsList ?? assignedSubjects;
+    const mapped: ChapterItem[] = (json.chapters ?? []).map((ch) => ({
+      id: ch.id,
+      subjectId: ch.subject_id,
+      subjectName: refSubjects.find((s) => s.id === ch.subject_id)?.name || "Mata Pelajaran",
+      title: ch.title,
+      description: ch.description || "",
+      sequence: ch.sequence,
+      status: ch.status,
+      objectives: (ch.learning_objectives ?? []).sort((a, b) => a.sequence - b.sequence),
+    }));
+    setChapters(mapped);
+    setIsLoading(false);
+  };
 
   useEffect(() => {
+    let active = true;
     fetchTeacherAssignments().then((rows) => {
-      if (rows.length === 0) return;
-      const uniqueSubjects = Array.from(new Set(rows.map((r) => r.subject))).map((name) => ({
-        id: name,
-        name,
-      }));
+      if (!active) return;
+      const subjMap = new Map<string, string>();
+      for (const r of rows) {
+        if (r.subjectId && r.subject) {
+          subjMap.set(r.subjectId, r.subject);
+        }
+      }
+      const uniqueSubjects = Array.from(subjMap.entries()).map(([id, name]) => ({ id, name }));
       setAssignedSubjects(uniqueSubjects);
-      setSelectedSubjectId(uniqueSubjects[0].id);
+      if (uniqueSubjects.length > 0) {
+        setSelectedSubjectId((prev) => prev || uniqueSubjects[0].id);
+      }
+      loadChapters(uniqueSubjects);
     });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const [chapters, setChapters] = useState<ChapterItem[]>(INITIAL_CHAPTERS);
-  const [showArchived, setShowArchived] = useState(false);
 
   // Modal form state (Create / Edit)
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -171,9 +185,14 @@ export default function TeacherChaptersPage() {
     });
   };
 
-  const handleSaveChapter = (e: React.FormEvent) => {
+  const handleSaveChapter = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (!selectedSubjectId) {
+      setFormError("Belum ada mata pelajaran yang ditugaskan ke akun Anda.");
+      return;
+    }
 
     const validation = validateChapterPayload({
       subjectId: selectedSubjectId,
@@ -188,50 +207,38 @@ export default function TeacherChaptersPage() {
       return;
     }
 
-    const subjectName =
-      assignedSubjects.find((s) => s.id === selectedSubjectId)?.name || "";
+    const client = getSupabaseBrowserClient();
+    const sessionRes = client ? await client.auth.getSession() : null;
+    const token = sessionRes?.data.session?.access_token;
+    if (!token) {
+      setFormError("Sesi autentikasi tidak ditemukan.");
+      return;
+    }
 
-    if (editingChapterId) {
-      setChapters((prev) =>
-        prev.map((c) =>
-          c.id === editingChapterId
-            ? {
-                ...c,
-                title: validation.data.title,
-                description: validation.data.description,
-                status: validation.data.status,
-                objectives: validation.data.objectives.map((o, idx) => ({
-                  id: `tp-${Date.now()}-${idx}`,
-                  description: o.description,
-                  sequence: o.sequence,
-                })),
-              }
-            : c
-        )
-      );
-    } else {
-      const maxSeq = chapters
-        .filter((c) => c.subjectId === selectedSubjectId)
-        .reduce((acc, c) => Math.max(acc, c.sequence), 0);
-
-      const created: ChapterItem = {
-        id: `ch-${Date.now()}`,
+    const res = await fetch("/api/teacher/chapters", {
+      method: editingChapterId ? "PATCH" : "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        id: editingChapterId || undefined,
         subjectId: selectedSubjectId,
-        subjectName,
         title: validation.data.title,
         description: validation.data.description,
-        sequence: maxSeq + 1,
         status: validation.data.status,
-        objectives: validation.data.objectives.map((o, idx) => ({
-          id: `tp-${Date.now()}-${idx}`,
-          description: o.description,
-          sequence: o.sequence,
-        })),
-      };
-      setChapters((prev) => [...prev, created]);
+        objectives: validation.data.objectives.map((o) => ({ description: o.description })),
+      }),
+    });
+
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setFormError(json.error || "Gagal menyimpan BAB.");
+      return;
     }
 
     setIsModalOpen(false);
+    await loadChapters();
   };
 
   const moveChapterSequence = (chapterId: string, direction: -1 | 1) => {
@@ -251,20 +258,39 @@ export default function TeacherChaptersPage() {
     );
   };
 
-  const archiveChapter = (chapterId: string) => {
-    setChapters((prev) =>
-      prev.map((c) => (c.id === chapterId ? { ...c, status: "archived" } : c))
-    );
+  const archiveChapter = async (chapterId: string) => {
+    const client = getSupabaseBrowserClient();
+    const sessionRes = client ? await client.auth.getSession() : null;
+    const token = sessionRes?.data.session?.access_token;
+    if (!token) return;
+    await fetch("/api/teacher/chapters", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ id: chapterId, status: "archived" }),
+    });
+    await loadChapters();
   };
 
-  const togglePublish = (chapterId: string) => {
-    setChapters((prev) =>
-      prev.map((c) =>
-        c.id === chapterId
-          ? { ...c, status: c.status === "published" ? "draft" : "published" }
-          : c
-      )
-    );
+  const togglePublish = async (chapterId: string) => {
+    const target = chapters.find((c) => c.id === chapterId);
+    if (!target) return;
+    const nextStatus = target.status === "published" ? "draft" : "published";
+    const client = getSupabaseBrowserClient();
+    const sessionRes = client ? await client.auth.getSession() : null;
+    const token = sessionRes?.data.session?.access_token;
+    if (!token) return;
+    await fetch("/api/teacher/chapters", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ id: chapterId, status: nextStatus }),
+    });
+    await loadChapters();
   };
 
   return (
@@ -323,7 +349,11 @@ export default function TeacherChaptersPage() {
           </div>
 
           {/* Chapters List */}
-          {visibleChapters.length === 0 ? (
+          {isLoading ? (
+            <div className="bg-[var(--pk-surface)] p-12 rounded-2xl border border-[var(--pk-border)] text-center text-sm text-[var(--pk-muted)]">
+              Memuat daftar BAB &amp; Tujuan Pembelajaran...
+            </div>
+          ) : visibleChapters.length === 0 ? (
             <div className="bg-[var(--pk-surface)] p-12 rounded-2xl border border-[var(--pk-border)] text-center space-y-3">
               <BookOpen className="w-10 h-10 text-[var(--pk-muted)] mx-auto opacity-60" />
               <h2 className="text-base font-bold text-[var(--pk-text)]">

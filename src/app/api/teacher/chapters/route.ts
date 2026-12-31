@@ -187,3 +187,104 @@ export async function POST(request: Request) {
     { status: 201 }
   );
 }
+
+export async function PATCH(request: Request) {
+  const auth = await requireTeacherOrAdmin(request);
+  if (!auth.ok) return auth.response;
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const id = typeof body.id === "string" ? body.id : "";
+  if (!id) {
+    return NextResponse.json({ error: "ID BAB wajib diisi." }, { status: 400 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: existing } = await admin
+    .from("chapters")
+    .select("id, teacher_id, subject_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existing) {
+    return NextResponse.json({ error: "BAB tidak ditemukan." }, { status: 404 });
+  }
+  if (auth.role === "teacher" && existing.teacher_id !== auth.userId) {
+    return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+  }
+
+  if (
+    typeof body.status === "string" &&
+    !body.title &&
+    !Array.isArray(body.objectives)
+  ) {
+    const { error } = await admin
+      .from("chapters")
+      .update({ status: body.status })
+      .eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ updated: true });
+  }
+
+  const validation = validateChapterPayload({
+    subjectId: existing.subject_id,
+    title: typeof body.title === "string" ? body.title : "",
+    description: typeof body.description === "string" ? body.description : "",
+    status:
+      typeof body.status === "string"
+        ? (body.status as "draft" | "published" | "archived")
+        : "draft",
+    objectives: Array.isArray(body.objectives) ? body.objectives : [],
+  });
+
+  if (!validation.ok) {
+    return NextResponse.json({ error: validation.error }, { status: 400 });
+  }
+
+  const { error: updErr } = await admin
+    .from("chapters")
+    .update({
+      title: validation.data.title,
+      description: validation.data.description || null,
+      status: validation.data.status,
+    })
+    .eq("id", id);
+
+  if (updErr) {
+    return NextResponse.json({ error: updErr.message }, { status: 400 });
+  }
+
+  await admin.from("learning_objectives").delete().eq("chapter_id", id);
+  const { error: objErr } = await admin.from("learning_objectives").insert(
+    validation.data.objectives.map((o) => ({
+      chapter_id: id,
+      description: o.description,
+      sequence: o.sequence,
+    }))
+  );
+
+  if (objErr) {
+    return NextResponse.json({ error: objErr.message }, { status: 400 });
+  }
+
+  return NextResponse.json({ updated: true });
+}
+
+export async function DELETE(request: Request) {
+  const auth = await requireTeacherOrAdmin(request);
+  if (!auth.ok) return auth.response;
+
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id");
+  if (!id) {
+    return NextResponse.json({ error: "ID BAB wajib diisi." }, { status: 400 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  let query = admin.from("chapters").delete().eq("id", id);
+  if (auth.role === "teacher") {
+    query = query.eq("teacher_id", auth.userId);
+  }
+  const { error } = await query;
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  return NextResponse.json({ deleted: 1 });
+}

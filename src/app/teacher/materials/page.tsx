@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Layout } from "@/components/layout/layout";
 import { RoleGuard } from "@/components/auth/role-guard";
 import type { UserRole } from "@/lib/validation/auth";
@@ -92,6 +92,7 @@ export default function TeacherMaterialsPage() {
   const [classGroup, setClassGroup] = useState(CLASS_GROUPS[0]);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const contentRef = useRef<HTMLTextAreaElement | null>(null);
   const [meetingNo, setMeetingNo] = useState(1);
   const [startAt, setStartAt] = useState(() => getLocalDatetimeString(0));
   const [endAt, setEndAt] = useState(() => getLocalDatetimeString(90));
@@ -623,12 +624,40 @@ export default function TeacherMaterialsPage() {
                       <label className="text-xs font-bold text-[var(--pk-muted)] uppercase">
                         Isi / Penjelasan Materi ({content.length} karakter)
                       </label>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--pk-background)] border border-[var(--pk-border)] text-[11px] font-semibold text-[var(--pk-muted)]">
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
-                        Siap dihubungkan ke AI Generator (Milestone 9)
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                          { label: "Subjudul", prefix: "## ", suffix: "", title: "Tambah Subjudul" },
+                          { label: "B", prefix: "**", suffix: "**", title: "Tebal (Bold)", cls: "font-extrabold" },
+                          { label: "U", prefix: "__", suffix: "__", title: "Garis Bawah (Underline)", cls: "underline font-bold" },
+                          { label: "I", prefix: "*", suffix: "*", title: "Miring (Italic)", cls: "italic font-serif font-bold" },
+                        ].map((btn) => (
+                          <button
+                            key={btn.label}
+                            type="button"
+                            title={btn.title}
+                            onClick={() => {
+                              const el = contentRef.current;
+                              if (!el) return;
+                              const start = el.selectionStart ?? content.length;
+                              const end = el.selectionEnd ?? content.length;
+                              const selected = content.slice(start, end) || "Teks Subjudul";
+                              const next =
+                                content.slice(0, start) +
+                                btn.prefix +
+                                selected +
+                                btn.suffix +
+                                content.slice(end);
+                              setContent(next);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg bg-[var(--pk-background)] border border-[var(--pk-border)] hover:border-[var(--pk-primary)] text-xs text-[var(--pk-text)] cursor-pointer ${btn.cls || "font-bold"}`}
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <textarea
+                      ref={contentRef}
                       value={content}
                       onChange={(e) => setContent(e.target.value)}
                       rows={10}

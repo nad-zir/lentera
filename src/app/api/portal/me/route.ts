@@ -77,6 +77,7 @@ export async function GET(request: Request) {
       const gl = Array.isArray(rawGl) ? rawGl[0] : rawGl;
       return {
         id: a.id,
+        subjectId: a.subject_id,
         subject: subj?.name || "-",
         classGroup: cg?.name || "-",
         level: gl?.label || "PKBM",

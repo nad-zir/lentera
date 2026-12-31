@@ -2,6 +2,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export interface TeacherAssignedClass {
   id: string;
+  subjectId?: string;
   subject: string;
   classGroup: string;
   level: string;

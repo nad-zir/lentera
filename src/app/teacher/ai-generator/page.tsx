@@ -87,6 +87,9 @@ export default function TeacherAiGeneratorPage() {
   const [topic, setTopic] = useState("");
   const [objectives, setObjectives] = useState("");
   const [includeIllustration, setIncludeIllustration] = useState(true);
+  const [subheadingStyle, setSubheadingStyle] = useState<
+    "bold" | "underline" | "italic" | "bold_underline"
+  >("bold");
   const [questionType, setQuestionType] = useState<
     "multiple_choice" | "short_answer" | "essay" | "custom"
   >("multiple_choice");
@@ -233,7 +236,19 @@ export default function TeacherAiGeneratorPage() {
     const esc = (s: string) =>
       s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const formatInline = (s: string) =>
-      esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      esc(s)
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/__(.+?)__/g, "<u>$1</u>")
+        .replace(/\*(.+?)\*/g, "<em>$1</em>");
+
+    const headingCss =
+      subheadingStyle === "underline"
+        ? "font-weight:normal;text-decoration:underline;"
+        : subheadingStyle === "italic"
+        ? "font-weight:600;font-style:italic;"
+        : subheadingStyle === "bold_underline"
+        ? "font-weight:bold;text-decoration:underline;"
+        : "font-weight:bold;";
 
     const lines = bodyText.split(/\r?\n/);
     const htmlBlocks: string[] = [];
@@ -254,13 +269,13 @@ export default function TeacherAiGeneratorPage() {
       }
       if (line.startsWith("### ")) {
         closeList();
-        htmlBlocks.push(`<h3 style="color:#065f46;margin-top:16px;margin-bottom:6px;font-size:14pt;">${formatInline(line.slice(4))}</h3>`);
+        htmlBlocks.push(`<h3 style="color:#065f46;margin-top:16px;margin-bottom:6px;font-size:13.5pt;${headingCss}">${formatInline(line.slice(4))}</h3>`);
       } else if (line.startsWith("## ")) {
         closeList();
-        htmlBlocks.push(`<h2 style="color:#064e3b;border-bottom:1px solid #d1fae5;padding-bottom:4px;margin-top:20px;margin-bottom:8px;font-size:16pt;">${formatInline(line.slice(3))}</h2>`);
+        htmlBlocks.push(`<h2 style="color:#064e3b;border-bottom:1px solid #d1fae5;padding-bottom:4px;margin-top:20px;margin-bottom:8px;font-size:15.5pt;${headingCss}">${formatInline(line.slice(3))}</h2>`);
       } else if (line.startsWith("# ")) {
         closeList();
-        htmlBlocks.push(`<h2 style="color:#064e3b;margin-top:20px;margin-bottom:8px;font-size:16pt;">${formatInline(line.slice(2))}</h2>`);
+        htmlBlocks.push(`<h2 style="color:#064e3b;margin-top:20px;margin-bottom:8px;font-size:15.5pt;${headingCss}">${formatInline(line.slice(2))}</h2>`);
       } else if (/^[-*•]\s+/.test(line)) {
         if (!inList) {
           htmlBlocks.push(`<ul style="margin:8px 0 12px 20px;">`);
@@ -623,15 +638,40 @@ export default function TeacherAiGeneratorPage() {
               )}
 
               {activeTab === "material_draft" && (
-                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--pk-text)] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={includeIllustration}
-                    onChange={(e) => setIncludeIllustration(e.target.checked)}
-                    className="accent-[var(--pk-primary)] rounded"
-                  />
-                  <span>Sertakan ilustrasi visual yang relevan</span>
-                </label>
+                <div className="space-y-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[var(--pk-text)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={includeIllustration}
+                      onChange={(e) => setIncludeIllustration(e.target.checked)}
+                      className="accent-[var(--pk-primary)] rounded"
+                    />
+                    <span>Sertakan ilustrasi visual yang relevan</span>
+                  </label>
+                  <div>
+                    <label className="block text-xs font-bold text-[var(--pk-muted)] uppercase mb-1">
+                      Format Subjudul Materi (.doc)
+                    </label>
+                    <select
+                      value={subheadingStyle}
+                      onChange={(e) =>
+                        setSubheadingStyle(
+                          e.target.value as
+                            | "bold"
+                            | "underline"
+                            | "italic"
+                            | "bold_underline"
+                        )
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[var(--pk-border)] bg-[var(--pk-background)] text-[var(--pk-text)] text-xs font-semibold"
+                    >
+                      <option value="bold">Tebal (Bold)</option>
+                      <option value="underline">Garis Bawah (Underline)</option>
+                      <option value="italic">Miring (Italic)</option>
+                      <option value="bold_underline">Tebal + Garis Bawah</option>
+                    </select>
+                  </div>
+                </div>
               )}
 
               {activeTab === "questions" && (
@@ -770,11 +810,13 @@ export default function TeacherAiGeneratorPage() {
                         <div className="flex flex-wrap justify-end gap-2">
                           <a
                             href={currentDraft.imageDataUrl}
-                            download={`ilustrasi-${Date.now()}.svg`}
+                            download={`ilustrasi-${Date.now()}.${
+                              currentDraft.imageDataUrl.includes("image/svg+xml") ? "svg" : "jpg"
+                            }`}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--pk-surface)] border border-[var(--pk-border)] text-xs font-bold text-[var(--pk-text)] hover:border-[var(--pk-primary)]"
                           >
                             <Download className="w-3.5 h-3.5 text-[var(--pk-primary)]" />
-                            Unduh Gambar (SVG)
+                            Unduh Gambar
                           </a>
                           {currentDraft.featureType === "material_draft" && (
                             <button
